@@ -2,6 +2,8 @@
 
 Автономная вики по кооперативному режиму **The Midway of Madness** (Dark Carnival Act 2: Cosmic Chaos) в Dota 2. Работает офлайн: просто откройте `index.html` в браузере.
 
+**Онлайн-версия:** https://stasjan11.github.io/midway-of-madness-wiki/
+
 ![Скриншот](assets/heroes/legion_commander.png)
 
 ## Что внутри
