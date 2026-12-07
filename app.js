@@ -1,0 +1,799 @@
+﻿/* The Midway of Madness — local wiki */
+(function () {
+  "use strict";
+  const D = window.DATA;
+  const H = Object.fromEntries(D.heroes.map(h => [h.id, h]));
+  const A = Object.fromEntries(D.antiques.map(a => [a.id, a]));
+  const S = Object.fromEntries(D.souvenirs.map(s => [s.id, s]));
+  const ACH = Object.fromEntries(D.achievements.map(a => [a.key, a]));
+  const B = D.blessings;
+  const BNODE = Object.fromEntries(B.nodes.map(n => [n.key, n]));
+  const $ = (s, el) => (el || document).querySelector(s);
+  const $$ = (s, el) => Array.from((el || document).querySelectorAll(s));
+  const esc = s => String(s == null ? "" : s).replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+  const num = n => Number(n || 0).toLocaleString("ru-RU");
+  const slug = s => encodeURIComponent(s);
+  const state = {
+    view: "overview", id: null,
+    heroSearch: "", heroAttr: "", heroStatus: "", heroRole: "",
+    achFilter: "all", achSearch: "",
+    antSearch: "", antHero: "", antCat: "",
+    souvSearch: "", souvHero: "", souvTier: "",
+    augHero: D.heroes[0] ? D.heroes[0].id : "", augSearch: "",
+    blessSel: B.nodes.find(n => n.start) ? B.nodes.find(n => n.start).key : (B.nodes[0] && B.nodes[0].key)
+  };
+
+  const ROLE_RU = {
+    Carry: "Керри", Support: "Поддержка", Initiator: "Инициатор", Durable: "Танк",
+    Disabler: "Контроль", Nuker: "Нюкер", Escape: "Побег", Pusher: "Пушер", Jungler: "Лесник"
+  };
+  const TIER_RU = { "main": "Основной пул", "flex": "Гибкий пул", "main+flex": "Встречается в обоих типах", "unused": "Не в пулах" };
+  function plural(n, one, few, many) {
+    const x = Math.abs(Number(n) || 0) % 100, y = x % 10;
+    if (x > 10 && x < 20) return many;
+    if (y > 1 && y < 5) return few;
+    if (y === 1) return one;
+    return many;
+  }
+  const CAT_RU = { "final": "Готовая реликвия", "additional": "Дополнительная", "intermediate": "Промежуточная", "achievement-part": "Часть достижения" };
+
+  function icon(src, cls) {
+    if (!src) return `<span class="ico ${cls || ""}" aria-hidden="true"></span>`;
+    return `<img class="ico ${cls || ""}" src="${esc(src)}" alt="" loading="lazy" onerror="this.style.visibility='hidden'">`;
+  }
+  function portrait(h, cls) {
+    return `<img class="portrait ${cls || ""}" src="${esc(h.portrait)}" alt="${esc(h.name)}" loading="lazy" onerror="this.style.visibility='hidden'">`;
+  }
+  function heroName(id) { return H[id] ? H[id].name : id; }
+  function sName(s) { return s && (s.nameRu || s.name) || ""; }
+  function sDesc(s) { return s && (s.descRu || s.desc) || ""; }
+  function heroChip(id) {
+    const h = H[id];
+    if (!h) return "";
+    return `<a class="badge" href="#/hero/${slug(id)}">${esc(h.name)}</a>`;
+  }
+  function roleBadges(h) {
+    return h.roles.map(r => `<span class="tag">${esc(ROLE_RU[r] || r)}</span>`).join(" ");
+  }
+  function attrBadge(h) {
+    const cls = h.attr === "str" ? "red" : h.attr === "agi" ? "green" : h.attr === "int" ? "blue" : "purple";
+    return `<span class="badge ${cls}">${esc(h.attrRu)}</span>`;
+  }
+  function descHtml(desc) {
+    if (!desc) return `<span class="desc-empty">Описание в файлах отсутствует.</span>`;
+    return `<div class="desc">${desc}</div>`;
+  }
+  function truncate(s, n) {
+    s = String(s || "").replace(/<[^>]+>/g, " ").replace(/\s+/g, " ").trim();
+    return s.length > n ? s.slice(0, n - 1).trim() + "…" : s;
+  }
+
+  /* ---------------------------------------------------------------- navigation */
+  const NAV = [
+    ["overview", "🎪", "Обзор"],
+    ["achievements", "🏆", "Достижения", D.achievements.length],
+    ["heroes", "🦸", "Герои", D.heroes.length],
+    ["antiques", "⚔️", "Реликвии", D.antiques.length],
+    ["souvenirs", "🎁", "Сувениры", D.souvenirs.length],
+    ["augments", "✨", "Аугменты", D.meta.counts.abilityAugments],
+    ["blessings", "🌀", "Благословения", B.nodes.length],
+    ["rounds", "🎟️", "Забег"],
+    ["npcs", "🤡", "NPC и мини-игры"],
+    ["about", "📜", "О данных"]
+  ];
+  function renderNav() {
+    $("#nav").innerHTML = NAV.map(([id, ico, label, count]) => {
+      const active = state.view === id || (state.view === "hero" && id === "heroes") ||
+        (state.view === "antique" && id === "antiques") || (state.view === "souvenir" && id === "souvenirs");
+      return `<a href="#/${id}" class="${active ? "active" : ""}"><span class="ico">${ico}</span><span>${label}</span>${count != null ? `<span class="count">${count}</span>` : ""}</a>`;
+    }).join("");
+  }
+
+  /* ---------------------------------------------------------------- search */
+  let SEARCH = [];
+  function buildSearch() {
+    const out = [];
+    D.heroes.forEach(h => out.push({ type: "Герой", title: h.name, sub: `${h.attrRu} · ${h.roles.map(r => ROLE_RU[r] || r).join(", ")}`, url: `#/hero/${slug(h.id)}`, text: `${h.name} ${h.attrRu} ${h.roles.join(" ")}` }));
+    D.antiques.forEach(a => out.push({ type: "Реликвия", title: a.name, sub: `${CAT_RU[a.category] || a.category} · ${num(a.totalCost)} золота`, url: `#/antique/${slug(a.id)}`, text: `${a.name} ${a.id} ${a.desc}` }));
+    D.souvenirs.forEach(s => out.push({ type: "Сувенир", title: sName(s), sub: TIER_RU[s.tier] || s.tier, url: `#/souvenir/${slug(s.id)}`, text: `${s.name} ${s.nameRu || ""} ${s.id} ${s.desc} ${s.descRu || ""} ${s.main.join(" ")} ${s.flex.join(" ")}` }));
+    D.achievements.forEach(a => out.push({ type: "Достижение", title: a.name, sub: a.condition, url: `#/achievements`, text: `${a.name} ${a.condition} ${a.reward}` }));
+    B.nodes.forEach(n => out.push({ type: "Благословение", title: n.name, sub: `${n.category} · ${n.cost} очк. · ${n.desc}`, url: `#/blessings`, text: `${n.name} ${n.desc} ${n.category}` }));
+    D.npcs.forEach(n => out.push({ type: "NPC", title: n.name, sub: n.role, url: `#/npcs`, text: `${n.name} ${n.role} ${n.text}` }));
+    out.push({ type: "Механика", title: "Бонусная курица из ящика", sub: `Шанс 1 из ${D.mode.crateChickenChanceInN} (${(100 / D.mode.crateChickenChanceInN).toFixed(1)}%), 500–4 000 золота`, url: "#/rounds", text: "курица ящик crate chicken bonus chicken шанс 1 125 0.8 золото 500 4000 ящики" });
+    out.push({ type: "Механика", title: "Опциональные объективы", sub: "Защита, сопровождение, спасение, доставка, аванпосты, кнопки", url: "#/rounds", text: "объектив опциональный защита сопровождение спасение доставка аванпост кнопки кристаллы capture escort rescue retrieval channel press objective" });
+    out.push({ type: "Механика", title: "Выбор сувениров", sub: "3 карты: герой-эксклюзив, общий main, гибкий пул", url: "#/souvenirs", text: "сувенир выбор драфт 3 карты основной гибкий пул exclusive shared main flex Crumpy дверной приз" });
+    D.heroes.forEach(h => (h.augments || []).forEach(a => out.push({ type: "Аугмент", title: `${a.abilityName} · ${h.name}`, sub: a.stats.map(x => `${x.label}: ${x.value}`).join(" · "), url: `#/augments`, text: `${h.name} ${a.abilityName} ${a.stats.map(x => x.label + " " + x.value).join(" ")}` })));
+    D.generalAugments.socket.forEach(a => out.push({ type: "Общий аугмент", title: a.name, sub: Object.entries(a.values).map(([k, v]) => `${k}: ${v}`).join(" · "), url: "#/augments", text: `${a.name} ${a.desc} ${Object.entries(a.values).map(([k, v]) => k + " " + v).join(" ")}` }));
+    D.generalAugments.eventNpc.forEach(a => out.push({ type: "Трейд-офф NPC", title: `${a.name} · ${a.npc}`, sub: a.desc.replace(/<[^>]+>/g, " "), url: "#/augments", text: `${a.name} ${a.npc} ${a.desc.replace(/<[^>]+>/g, " ")}` }));
+    D.generalAugments.eldritch.forEach(a => out.push({ type: "Eldritch", title: a.name, sub: Object.entries(a.stats).map(([k, v]) => `${k}: ${v}`).join(" · "), url: "#/augments", text: `${a.name} eldritch ${Object.entries(a.stats).map(([k, v]) => k + " " + v).join(" ")}` }));
+    D.generalAugments.tools.forEach(a => out.push({ type: "Инструмент", title: a.name, sub: a.desc.replace(/<[^>]+>/g, " "), url: "#/augments", text: `${a.name} ${a.desc.replace(/<[^>]+>/g, " ")}` }));
+    SEARCH = out;
+  }
+  function doSearch(q) {
+    q = q.trim().toLowerCase();
+    const box = $("#search-results");
+    if (q.length < 2) { box.classList.remove("show"); box.innerHTML = ""; return; }
+    const res = SEARCH.filter(x => x.text.toLowerCase().includes(q)).slice(0, 24);
+    if (!res.length) {
+      box.innerHTML = `<div class="sr-item"><div><div class="t">Ничего не найдено</div><div class="s">Попробуйте другое слово</div></div></div>`;
+    } else {
+      box.innerHTML = res.map(x => `<div class="sr-item" data-url="${esc(x.url)}"><div class="sr-ico"></div><div><div class="t">${esc(x.title)}</div><div class="s">${esc(x.type)} · ${esc(truncate(x.sub, 110))}</div></div></div>`).join("");
+    }
+    box.classList.add("show");
+  }
+
+  /* ---------------------------------------------------------------- common blocks */
+  function sectionHead(title, sub, extra) {
+    return `<div class="section-head"><div><h2>${title}</h2>${sub ? `<div class="sub">${sub}</div>` : ""}</div>${extra || ""}</div>`;
+  }
+  function itemRow(it, href, sub) {
+    return `<a class="list-row" href="${href}">${icon(it.icon, "sm")}<div class="grow"><div class="nm">${esc(sName(it))}</div>${sub ? `<div class="ds">${esc(sub)}</div>` : ""}</div></a>`;
+  }
+  function valueTable(values) {
+    const keys = Object.keys(values || {}).filter(k => !/^0(\.0+)?$/.test(String(values[k]).trim()));
+    if (!keys.length) return "";
+    const label = k => (D.statLabels && D.statLabels[k]) || k.replace(/_/g, " ").replace(/^./, c => c.toUpperCase());
+    return `<div class="table-wrap"><table><thead><tr><th>Параметр</th><th>Значение</th></tr></thead><tbody>${keys.map(k => `<tr><td>${esc(label(k))}</td><td class="gold">${esc(values[k])}</td></tr>`).join("")}</tbody></table></div>`;
+  }
+  function statsChips(stats) {
+    return stats.map(s => `<span class="aug-stat"><b>${esc(s.value)}</b><span>${esc(s.label)}</span></span>`).join("");
+  }
+  function cdValue(item) {
+    const cd = parseFloat(item.cooldown);
+    return isFinite(cd) && cd > 0 ? cd : null;
+  }
+  function cdLabel(item) {
+    const cd = cdValue(item);
+    if (cd == null) return "";
+    return `${item.passive ? "Внутр. КД" : "КД"}: ${Number.isInteger(cd) ? cd : cd.toFixed(1).replace(".", ",")} с`;
+  }
+  function paramBadges(item) {
+    const out = [];
+    if (item.behavior) out.push(`<span class="badge ${item.passive ? "" : "gold"}">${item.passive ? "Пассивный" : "Активный"}</span>`);
+    const cd = cdLabel(item);
+    if (cd) out.push(`<span class="badge red">${esc(cd)}</span>`);
+    const mana = parseFloat(item.manaCost);
+    if (isFinite(mana) && mana > 0) out.push(`<span class="badge">Мана: ${num(mana)}</span>`);
+    const range = parseFloat(item.castRange);
+    if (isFinite(range) && range > 0) out.push(`<span class="badge">Дальность: ${num(range)}</span>`);
+    if (item.sharedCooldown) out.push(`<span class="badge purple">Общий КД: ${esc(item.sharedCooldown)}</span>`);
+    return out.join("");
+  }
+
+  /* ---------------------------------------------------------------- overview */
+  function viewOverview() {
+    const m = D.mode;
+    const ach = k => ACH[k];
+    const rewardCards = [
+      { k: "beat_ascension_3_all_heroes", title: "Cosmic Chaos Baby Roshan", note: "Арлекин+ каждым героем" },
+      { k: "beat_ascension_0", title: "Cogliacci Bundle", note: "Победа на «Клоуне»" },
+      { k: "upgrade_points_80", title: "Dark Carnival Ward", note: "80 очков улучшений" },
+      { k: "all_achievements", title: "Completionist Trophy", note: "Все достижения" }
+    ];
+    return `
+      <div class="banner">
+        <div class="kicker">Dark Carnival · Act 2: Cosmic Chaos</div>
+        <h1>The Midway of Madness</h1>
+        <p>Кооперативный рогалик для 4 игроков: 15 раундов, три акта, шесть сложностей и финальный босс Кольяччи. Собирайте сувениры, копите шестерёнки, открывайте героев и превращайте обычные предметы в реликвии.</p>
+        <div class="badges">
+          <span class="badge gold">Патч ${esc(D.meta.patch)}</span>
+          <span class="badge">Build ${esc(D.meta.build)}</span>
+          <span class="badge purple">${D.heroes.length} героев</span>
+          <span class="badge green">${D.souvenirs.filter(s => s.tier !== "unused").length} сувениров</span>
+          <span class="badge red">${D.antiques.length} ${plural(D.antiques.length, "реликвия", "реликвии", "реликвий")}</span>
+          <span class="badge">${D.achievements.length} достижений</span>
+        </div>
+      </div>
+
+      <div class="grid g4">
+        <div class="stat"><b>${m.players}</b><span>игрока в отряде</span></div>
+        <div class="stat"><b>15</b><span>раундов за забег</span></div>
+        <div class="stat"><b>${m.difficulties.length}</b><span>сложностей</span></div>
+        <div class="stat"><b>${D.heroes.filter(h => h.start).length}</b><span>стартовых героев</span></div>
+      </div>
+
+      ${sectionHead("Как устроен забег", "Кратко о режиме")}
+      <div class="grid g4">
+        <div class="card"><h3>3 акта по 4 комнаты</h3><p class="muted">Три stage-блока: 3 обычные комнаты + финал. Между ними — сайдшоу (гонка на уницикле, канат, шар) и финальный босс Кольяччи. После победы доступен Encore.</p></div>
+        <div class="card"><h3>Звёзды и экономика</h3><p class="muted">Звёзды дают золото, опыт и билеты. Порог очков: ${m.starThresholds.join(" / ")}. За каждого погибшего без возрождения теряется ${m.startingHealthLossPerDeath}% здоровья (максимум ${m.maxHealthLossFromDeaths}%).</p></div>
+        <div class="card"><h3>Магазин и реролл</h3><p class="muted">${m.shopSlots} предмета в витрине, ${m.souvenirTimer} секунд на выбор сувенира. Реролл: ${m.rerollStart} золота, затем +${m.rerollStep} и квадратичный рост. Скидка на товары: ${m.discountPct}%.</p></div>
+        <div class="card"><h3>Ящики и курица</h3><p class="muted">Шанс <b class="gold">1 из ${m.crateChickenChanceInN}</b> (${(100 / m.crateChickenChanceInN).toFixed(1)}%) выпустить бонусную курицу. Живёт ${m.crateChickenDuration} с, даёт от 500 до 4 000 золота в зависимости от раунда.</p><a class="badge gold" href="#/rounds">Подробнее</a></div>
+      </div>
+
+      ${sectionHead("Четыре слоя прогресса", "Что именно выпадает и улучшается")}
+      <div class="grid g2">
+        <div class="card"><h3>🎁 Сувениры</h3><p class="muted">Пассивные реликвии забега. У каждого героя свой основной пул (16 штук) и гибкий пул (15–19). Сувениры не занимают слот предмета, их можно носить без лимита. Всего в пулах ${D.souvenirs.filter(s => s.tier !== "unused").length} штук.</p><a class="badge gold" href="#/souvenirs">Открыть базу сувениров</a></div>
+        <div class="card"><h3>✨ Аугменты</h3><p class="muted">Свитки зачарования меняют способности, предметы и сувениры. ${D.meta.counts.abilityAugments} аугментов способностей, ${D.meta.counts.souvenirAugments} аугментов сувениров. У большинства 4 уровня силы.</p><a class="badge gold" href="#/augments">Смотреть аугменты</a></div>
+        <div class="card"><h3>⚔️ Реликвии (антиквариаты)</h3><p class="muted">Собираются из обычных предметов + рецепт. ${D.antiques.length} записей: ${D.antiques.filter(a => a.achievement).length} считаются для достижения «Создайте каждую реликвию». У каждого героя свой пул.</p><a class="badge gold" href="#/antiques">Рецепты реликвий</a></div>
+        <div class="card"><h3>🌀 Благословения</h3><p class="muted">Мета-древо за шестерёнки (Cogs). ${B.nodes.length} узлов в ${B.categories.length} ветках: магазин, ресурсы, мощь, скидки, везение, выживание, атака, заклинания. Уровень пропуска: ${B.levelCost.base} + ${B.levelCost.perLevel} за уровень, бонус от пати +${B.levelCost.partyBonusPct}% за игрока.</p><a class="badge gold" href="#/blessings">Карта благословений</a></div>
+      </div>
+
+      ${sectionHead("Главные награды", "Точные условия из клиента")}
+      <div class="grid g4">
+        ${rewardCards.map(r => { const a = ach(r.k); return a ? `<a class="card hover" href="#/achievements"><div class="badge gold">${esc(r.note)}</div><h4 style="margin-top:10px">${esc(r.title)}</h4><div class="small muted">${esc(a.name)}</div></a>` : ""; }).join("")}
+      </div>
+
+      ${sectionHead("Статус героев", "8 бесплатных + 21 за шестерёнки")}
+      <div class="grid g5">
+        ${D.heroes.map(h => `<a class="card hover hero-card" href="#/hero/${slug(h.id)}">${portrait(h)}<div class="meta"><div class="name">${esc(h.name)}</div><div class="roles">${esc(h.roles.map(r => ROLE_RU[r] || r).join(" · "))}</div><div class="pill-row" style="margin-top:5px">${h.start ? '<span class="badge green">Старт</span>' : `<span class="badge ${h.chapter2 ? "purple" : "gold"}">${h.chapter2 ? "Глава 2" : "100 Cogs"}</span>`}</div></div></a>`).join("")}
+      </div>
+
+      ${sectionHead("Сложности", "Следующая открывается после победы на текущей")}
+      <div class="grid g3">
+        ${D.mode.difficulties.map(d => `<div class="card"><div class="split"><h3>${esc(d.name)}</h3><span class="badge ${d.level >= 5 ? "red" : "gold"}">Уровень ${d.level}</span></div><div class="small muted">${d.modifier}</div><div class="pill-row" style="margin-top:8px"><span class="tag">+${d.damageBonusPct}% урона врагам</span><span class="tag">+${d.healthBonusPct}% здоровья</span></div></div>`).join("")}
+      </div>
+
+      <div class="note" style="margin-top:22px"><b>Важно:</b> 9 героев и часть наград уровня 4+ помечены как контент Act 2 Chapter 2 («The Summoning»). В клиенте они уже описаны, но могут быть недоступны до открытия главы. Все условия и награды ниже — из build ${esc(D.meta.build)}.</div>
+    `;
+  }
+
+  /* ---------------------------------------------------------------- achievements */
+  function viewAchievements() {
+    let list = D.achievements.filter(a => {
+      if (state.achFilter === "chapter" && !a.chapter2) return false;
+      if (state.achFilter === "reward" && /не указана/.test(a.reward)) return false;
+      if (state.achSearch && !(`${a.name} ${a.condition} ${a.reward}`.toLowerCase().includes(state.achSearch.toLowerCase()))) return false;
+      return true;
+    });
+    return `
+      <h1>Достижения</h1>
+      <p class="muted">Все ${D.achievements.length} достижений режима. Награды сопоставлены по <span class="mono">reward event actions</span> из <span class="mono">dark_carnival.eventdef</span>; это точнее, чем таблицы в СМИ, где часть строк ещё была TBA.</p>
+      <div class="controls">
+        <div class="chips">
+          <span class="chip ${state.achFilter === "all" ? "active" : ""}" data-achfilter="all">Все</span>
+          <span class="chip ${state.achFilter === "reward" ? "active" : ""}" data-achfilter="reward">С наградой</span>
+          <span class="chip ${state.achFilter === "chapter" ? "active" : ""}" data-achfilter="chapter">Act 2 Chapter 2</span>
+        </div>
+        <input type="text" id="ach-search" placeholder="Поиск по достижениям…" value="${esc(state.achSearch)}">
+      </div>
+      <div class="grid g2">
+        ${list.map(a => `<div class="card">
+          <div class="split"><span class="badge dim">#${a.id}</span>${a.chapter2 ? '<span class="badge purple">Act 2 Chapter 2</span>' : ""}</div>
+          <h3 style="margin-top:9px">${esc(a.name)}</h3>
+          <div class="small" style="color:#d8cde4">${esc(a.condition)}</div>
+          <div class="panel" style="margin-top:12px"><div class="small muted">Награда</div><div class="gold" style="font-weight:600">${esc(a.reward)}</div></div>
+        </div>`).join("") || `<div class="empty">Ничего не найдено.</div>`}
+      </div>
+    `;
+  }
+
+  /* ---------------------------------------------------------------- heroes */
+  function viewHeroes() {
+    const attrs = [["", "Все атрибуты"], ["str", "Сила"], ["agi", "Ловкость"], ["int", "Интеллект"], ["all", "Универсал"]];
+    const roles = Array.from(new Set(D.heroes.flatMap(h => h.roles))).sort();
+    let list = D.heroes.filter(h => {
+      if (state.heroAttr && h.attr !== state.heroAttr) return false;
+      if (state.heroStatus === "start" && !h.start) return false;
+      if (state.heroStatus === "unlock" && h.start) return false;
+      if (state.heroStatus === "chapter" && !h.chapter2) return false;
+      if (state.heroRole && !h.roles.includes(state.heroRole)) return false;
+      if (state.heroSearch && !(`${h.name} ${h.roles.join(" ")} ${h.attrRu}`.toLowerCase().includes(state.heroSearch.toLowerCase()))) return false;
+      return true;
+    });
+    return `
+      <h1>Герои</h1>
+      <p class="muted">${D.heroes.length} героев. ${D.heroes.filter(h => h.start).length} открыты сразу, остальные — за 100 шестерёнок. У каждого свой пул предметов, реликвий и сувениров; ниже — фильтры по роли, атрибуту и статусу.</p>
+      <div class="controls">
+        <input type="text" id="hero-search" placeholder="Поиск героя…" value="${esc(state.heroSearch)}">
+        <select id="hero-attr"><option value="">Все атрибуты</option>${attrs.filter(x => x[0]).map(([v, l]) => `<option value="${v}" ${state.heroAttr === v ? "selected" : ""}>${l}</option>`).join("")}</select>
+        <select id="hero-status"><option value="">Все статусы</option><option value="start" ${state.heroStatus === "start" ? "selected" : ""}>Стартовые</option><option value="unlock" ${state.heroStatus === "unlock" ? "selected" : ""}>За шестерёнки</option><option value="chapter" ${state.heroStatus === "chapter" ? "selected" : ""}>Глава 2</option></select>
+        <select id="hero-role"><option value="">Все роли</option>${roles.map(r => `<option value="${esc(r)}" ${state.heroRole === r ? "selected" : ""}>${esc(ROLE_RU[r] || r)}</option>`).join("")}</select>
+      </div>
+      <div class="grid g4">
+        ${list.map(h => `<a class="card hover hero-card" href="#/hero/${slug(h.id)}">${portrait(h)}<div class="meta"><div class="name">${esc(h.name)}</div><div class="roles">${esc(h.roles.map(r => ROLE_RU[r] || r).join(" · "))}</div><div class="pill-row" style="margin-top:5px">${attrBadge(h)}${h.start ? '<span class="badge green">Старт</span>' : `<span class="badge ${h.chapter2 ? "purple" : "gold"}">${h.chapter2 ? "Глава 2" : "100 Cogs"}</span>`}</div></div></a>`).join("") || `<div class="empty">Ничего не найдено.</div>`}
+      </div>
+    `;
+  }
+
+  function viewHero(id) {
+    const h = H[id];
+    if (!h) return `<div class="empty">Герой не найден.</div>`;
+    const antiques = h.antiqueIds.map(x => A[x]).filter(Boolean);
+    const mainAll = h.main.map(x => S[x]).filter(Boolean);
+    const exclusive = mainAll.filter(s => s.exclusive);
+    const sharedMain = mainAll.filter(s => !s.exclusive);
+    const flex = h.flex.map(x => S[x]).filter(Boolean);
+    const groups = {};
+    (h.augments || []).forEach(a => { (groups[a.abilityId] = groups[a.abilityId] || { name: a.abilityName, list: [] }).list.push(a); });
+    return `
+      <div class="breadcrumb"><a href="#/heroes">Герои</a> / ${esc(h.name)}</div>
+      <div class="hero-head card" style="padding:22px">
+        ${portrait(h, "lg")}
+        <div class="info">
+          <div class="pill-row">${attrBadge(h)}<span class="badge">${h.melee ? "Ближний бой" : "Дальний бой"}</span><span class="badge">${h.complexity === 1 ? "Простой" : h.complexity === 2 ? "Средний" : "Сложный"}</span>${h.start ? '<span class="badge green">Открыт сразу</span>' : `<span class="badge ${h.chapter2 ? "purple" : "gold"}">${h.chapter2 ? "Act 2 Chapter 2" : "100 Cogs"}</span>`}</div>
+          <h1>${esc(h.name)}</h1>
+          <div class="muted">${esc(h.roles.map(r => ROLE_RU[r] || r).join(" · "))}</div>
+        </div>
+      </div>
+      <div class="grid g5" style="margin-top:14px">
+        <div class="stat"><b>${h.items.length}</b><span>предметов в пуле</span></div>
+        <div class="stat"><b>${h.antiqueIds.length}</b><span>реликвий</span></div>
+        <div class="stat"><b>${exclusive.length}</b><span>герой-эксклюзивных</span></div>
+        <div class="stat"><b>${sharedMain.length}</b><span>общих основных</span></div>
+        <div class="stat"><b>${flex.length}</b><span>гибких сувениров</span></div>
+      </div>
+
+      ${h.changes && h.changes.length ? `${sectionHead("Изменения в режиме", "Способности, заменённые на event-версии")}
+        <div class="grid g2">${h.changes.map(c => `<div class="card"><div class="split"><span class="badge dim">Слот ${c.slot}</span><span class="tag">${esc(c.oldName || "—")}</span></div><h4 style="margin-top:8px">${esc(c.newName)}</h4><div class="small muted mono">${esc(c.new)}</div></div>`).join("")}</div>` : ""}
+
+      ${sectionHead("Предметы в магазине", `${h.items.length} предметов, доступных этому герою`)}
+      <div class="grid g4">
+        ${h.items.map(it => `<div class="card"><div class="row">${icon(it.icon)}<div style="min-width:0"><div style="font-weight:600">${esc(it.name)}</div><div class="small muted">${it.cost ? num(it.cost) + " золота" : "—"}</div></div></div></div>`).join("")}
+      </div>
+
+      ${sectionHead("Реликвии", `${antiques.length} рецептов в пуле героя`)}
+      <div class="grid g3">
+        ${antiques.map(a => antiqueCard(a)).join("")}
+      </div>
+
+      ${sectionHead("Сувениры", `Эксклюзив — ${exclusive.length}, общий main — ${sharedMain.length}, гибкий — ${flex.length}`)}
+      <div class="grid g3">
+        <div class="card">
+          <h3 style="color:var(--gold2)">Герой-эксклюзив</h3>
+          <div class="small muted" style="margin-bottom:10px">Есть только у ${esc(h.name)}. Обычно меняют его способности.</div>
+          <div class="list">${exclusive.map(s => itemRow(s, `#/souvenir/${slug(s.id)}`, truncate(sDesc(s), 95))).join("")}</div>
+        </div>
+        <div class="card">
+          <h3>Общий основной пул</h3>
+          <div class="small muted" style="margin-bottom:10px">Shared main: основной пул героя, но встречаются и у других.</div>
+          <div class="list">${sharedMain.map(s => itemRow(s, `#/souvenir/${slug(s.id)}`, truncate(sDesc(s), 95))).join("")}</div>
+        </div>
+        <div class="card">
+          <h3>Гибкий пул</h3>
+          <div class="small muted" style="margin-bottom:10px">Flex: экономика, выживание, мобильность и универсальные эффекты.</div>
+          <div class="list">${flex.map(s => itemRow(s, `#/souvenir/${slug(s.id)}`, truncate(sDesc(s), 95))).join("")}</div>
+        </div>
+      </div>
+
+      ${sectionHead("Аугменты способностей", `${h.augments.length} улучшений, которые могут выпасть этому герою`)}
+      ${Object.keys(groups).length ? Object.values(groups).map(g => `<div class="card" style="margin-bottom:10px"><h4>${esc(g.name)}</h4>${g.list.map(a => `<div class="aug-row"><div class="an">${esc(a.stats.map(s => s.label).join(" · "))}</div><div class="av">${statsChips(a.stats)}</div></div>`).join("")}</div>`).join("") : `<div class="empty">Для этого героя нет отдельных аугментов способностей.</div>`}
+    `;
+  }
+
+  /* ---------------------------------------------------------------- antiques */
+  function antiqueCard(a) {
+    return `<a class="card hover" href="#/antique/${slug(a.id)}">
+      <div class="row">${icon(a.icon)}<div style="min-width:0"><div style="font-weight:700">${esc(a.name)}</div><div class="small muted">${CAT_RU[a.category] || a.category}</div></div></div>
+      <div class="desc" style="margin-top:8px;font-size:12px;max-height:58px;overflow:hidden">${truncate(a.desc, 120)}</div>
+      <div class="pill-row" style="margin-top:9px"><span class="badge gold">${num(a.totalCost)} золота</span>${cdValue(a) != null ? `<span class="badge red">${esc(cdLabel(a))}</span>` : ""}${a.achievementSingle ? '<span class="badge green">Для достижения</span>' : a.achievement ? '<span class="badge purple">Только «все реликвии»</span>' : ""}<span class="badge">${a.heroes.length} гер.</span></div>
+    </a>`;
+  }
+  function viewAntiques() {
+    let list = D.antiques.filter(a => {
+      if (state.antHero && !a.heroes.includes(state.antHero)) return false;
+      if (state.antCat && a.category !== state.antCat) return false;
+      if (state.antSearch && !(`${a.name} ${a.desc}`.toLowerCase().includes(state.antSearch.toLowerCase()))) return false;
+      return true;
+    });
+    return `
+      <h1>Реликвии</h1>
+      <p class="muted">В режиме реликвии называются <b>antiques</b>. Покупаете компоненты, выбиваете рецепт в магазине — предмет собирается. ${D.antiques.filter(a => a.achievement).length} из них считаются для достижения «Создайте каждую реликвию»; Trident, Grove Bow и Imp Claw — дополнительные и в достижение не входят.</p>
+      <div class="note"><b>Важно:</b> часть реликвий — промежуточные (Keen Optic, Fairy's Trinket, Quickening Charm, Pelt of the Old Wolf, Broom Handle, Vampire Fangs, Enchanted Quiver). Они собираются в финальные. Vambrace тоже промежуточная, но именно она входит в список достижения.</div>
+      <div class="controls">
+        <input type="text" id="ant-search" placeholder="Поиск реликвии…" value="${esc(state.antSearch)}">
+        <select id="ant-hero"><option value="">Все герои</option>${D.heroes.map(h => `<option value="${h.id}" ${state.antHero === h.id ? "selected" : ""}>${esc(h.name)}</option>`).join("")}</select>
+        <select id="ant-cat"><option value="">Все категории</option><option value="final" ${state.antCat === "final" ? "selected" : ""}>Готовые</option><option value="additional" ${state.antCat === "additional" ? "selected" : ""}>Дополнительные</option><option value="intermediate" ${state.antCat === "intermediate" ? "selected" : ""}>Промежуточные</option><option value="achievement-part" ${state.antCat === "achievement-part" ? "selected" : ""}>Часть достижения</option></select>
+      </div>
+      <div class="grid g3">${list.map(antiqueCard).join("") || `<div class="empty">Ничего не найдено.</div>`}</div>
+      ${sectionHead("Сводная таблица рецептов", "Быстрый справочник: что во что собирается")}
+      <div class="table-wrap"><table><thead><tr><th>Реликвия</th><th>Компоненты</th><th>Рецепт</th><th>Итого</th><th>КД</th><th>Герои</th><th>Достижение</th></tr></thead><tbody>
+        ${list.map(a => `<tr><td><a href="#/antique/${slug(a.id)}" class="recipe-name">${icon(a.icon, "sm")}<b>${esc(a.name)}</b></a></td><td class="small">${a.alternatives.map(alt => alt.map(c => `<span class="comp-inline">${icon(D.icons[c.id] ? "assets/items/" + D.icons[c.id] : null, "xs")}<span>${esc(c.name)}</span></span>`).join('<span class="plus">+</span>')).join("<br><span class='dim'>или</span> ") || '<span class="dim">—</span>'}</td><td>${a.recipeCost ? num(a.recipeCost) : "—"}</td><td class="gold">${num(a.totalCost)}</td><td>${cdValue(a) != null ? esc(cdLabel(a)) : '<span class="dim">—</span>'}</td><td>${a.heroes.length}</td><td>${a.achievementSingle ? '<span class="badge green">да</span>' : a.achievement ? '<span class="badge purple">только «все»</span>' : '<span class="dim">нет</span>'}</td></tr>`).join("")}
+      </tbody></table></div>
+    `;
+  }
+  function recipeTree(a) {
+    if (!a.alternatives || !a.alternatives.length) return `<div class="muted small">Рецепт не найден.</div>`;
+    return a.alternatives.map((alt, i) => `<div class="recipe-alt"><div class="alt-title">Вариант ${i + 1}</div><div class="comp-row">${alt.map(c => `<a class="comp" href="${c.antique ? `#/antique/${slug(c.id)}` : "#"}">${icon((A[c.id] && A[c.id].icon) || (D.icons[c.id] ? "assets/items/" + D.icons[c.id] : null), "sm")}<div><div class="nm">${esc(c.name)}</div><div class="pr">${c.cost ? num(c.cost) + " зол." : "цена неизвестна"}${c.antique ? " · реликвия" : ""}</div></div></a>`).join("")}</div></div>`).join("");
+  }
+  function viewAntique(id) {
+    const a = A[id];
+    if (!a) return `<div class="empty">Реликвия не найдена.</div>`;
+    const builds = a.buildsInto.map(x => A[x]).filter(Boolean);
+    return `
+      <div class="breadcrumb"><a href="#/antiques">Реликвии</a> / ${esc(a.name)}</div>
+      <div class="hero-head card" style="padding:22px">
+        ${icon(a.icon, "xl")}
+        <div class="info">
+          <div class="pill-row"><span class="badge ${a.achievement ? "green" : "gold"}">${CAT_RU[a.category] || a.category}</span>${a.achievementSingle ? '<span class="badge green">Считается для «Создайте реликвию»</span>' : a.achievement ? '<span class="badge purple">Только для «Создайте каждую реликвию»</span>' : ""}<span class="badge">${a.heroes.length} героев</span></div>
+          <h1>${esc(a.name)}</h1>
+          <div class="small muted mono">${esc(a.id)}</div>
+          <div class="pill-row" style="margin-top:10px">${paramBadges(a)}</div>
+        </div>
+      </div>
+      <div class="grid g3" style="margin-top:14px">
+        <div class="stat"><b>${num(a.totalCost)}</b><span>полная стоимость, золото</span></div>
+        <div class="stat"><b>${num(a.recipeCost)}</b><span>стоимость рецепта</span></div>
+        <div class="stat"><b>${a.heroes.length}</b><span>героев в пуле</span></div>
+      </div>
+      <div class="grid g2" style="margin-top:16px">
+        <div class="card">${sectionHead("Описание", "из игровых файлов")}${descHtml(a.desc)}${Object.keys(a.values).length ? `<div style="margin-top:12px">${valueTable(a.values)}</div>` : ""}${a.maxLevel > 1 ? `<div class="note" style="margin-top:10px">Значения указаны по уровням предмета <b>1–${a.maxLevel}</b>.</div>` : ""}</div>
+        <div class="card">${sectionHead("Рецепт", `Рецепт: ${esc(a.recipe ? a.recipe.name : "—")} · ${num(a.recipeCost)} золота`)}${recipeTree(a)}<div class="note" style="margin-top:12px">Полная стоимость = рецепт + самый дешёвый вариант компонентов. Цены компонентов — из <span class="mono">items.txt</span>; для промежуточных реликвий берётся их итоговая цена.</div></div>
+      </div>
+      ${builds.length ? sectionHead("Входит в", "Финальные реликвии, где используется этот предмет") + `<div class="grid g4">${builds.map(antiqueCard).join("")}</div>` : ""}
+      ${sectionHead("Кто может собрать", "Пул героя из item_pool.vdata")}
+      <div class="sr-hero">${a.heroes.map(heroChip).join("") || '<span class="muted">Ни у одного героя в текущих пулах.</span>'}</div>
+      ${a.category === "additional" ? `<div class="note red" style="margin-top:18px">Эта реликвия не входит в достижение «Создайте каждую реликвию».</div>` : ""}
+      ${a.achievement && !a.achievementSingle ? `<div class="note purple" style="margin-top:18px"><b>Нюанс:</b> эта реликвия входит в «Создайте каждую реликвию», но её нет в списке для достижения «Создайте реликвию» — для одиночного достижения нужна любая из 20 других.</div>` : ""}
+    `;
+  }
+
+  /* ---------------------------------------------------------------- souvenirs */
+  function souvenirCard(s) {
+    return `<a class="card hover tier-${s.tier.replace("+", "-")}" href="#/souvenir/${slug(s.id)}">
+      <div class="row">${icon(s.icon)}<div style="min-width:0"><div style="font-weight:700">${esc(sName(s))}</div><div class="small muted">${TIER_RU[s.tier] || s.tier}${s.exclusive ? " · только этот герой" : ""}</div></div></div>
+      <div class="desc" style="margin-top:8px;font-size:12px;max-height:62px;overflow:hidden">${truncate(sDesc(s), 145)}</div>
+      <div class="pill-row" style="margin-top:9px"><span class="badge gold">${s.main.length + s.flex.length} гер.</span><span class="badge">${s.augments.length} аугм.</span></div>
+    </a>`;
+  }
+  function viewSouvenirs() {
+    let list = D.souvenirs.filter(s => {
+      if (state.souvHero && !s.main.includes(state.souvHero) && !s.flex.includes(state.souvHero)) return false;
+      if (state.souvTier === "exclusive" && !s.exclusive) return false;
+      if (state.souvTier === "shared" && !(s.main.length && !s.exclusive)) return false;
+      if (state.souvTier === "main" && !s.main.length) return false;
+      if (state.souvTier === "flex" && !s.flex.length) return false;
+      if (state.souvTier === "main+flex" && !(s.main.length && s.flex.length)) return false;
+      if (state.souvTier === "unused" && s.tier !== "unused") return false;
+      if (state.souvSearch && !(`${s.name} ${s.nameRu || ""} ${s.desc} ${s.descRu || ""}`.toLowerCase().includes(state.souvSearch.toLowerCase()))) return false;
+      return true;
+    });
+    return `
+      <h1>Сувениры</h1>
+      <p class="muted">${D.souvenirs.filter(s => s.tier !== "unused").length} сувениров в пулах героев. Основной пул — 16 штук, гибкий — 15–19. Из них <b>${D.souvenirs.filter(s => s.exclusive).length}</b> герой-эксклюзивных, <b>${D.souvenirs.filter(s => s.main.length && !s.exclusive).length}</b> общих основных и <b>${D.souvenirs.filter(s => s.flex.length).length}</b> встречаются в гибких пулах. Сувениры не занимают слот предмета и не имеют лимита; выбор длится ${D.mode.souvenirTimer} секунд.</p>
+      <div class="note" style="margin:14px 0 0">Описания сувениров переведены на русский неофициально; в самой игре названия и тексты могут быть английскими. Названия-имена и термины по возможности оставлены узнаваемыми.</div>
+      ${sectionHead("Как происходит выбор", "Три карты на выбор")}
+      <div class="grid g3">
+        <div class="card"><h3>1. Герой-эксклюзив</h3><p class="muted">Одна карта из <b>4–5 сувениров</b>, которые есть только у этого героя. Обычно именно они меняют его способность или ультимейт — например, Napalm Array у Gyrocopter.</p><span class="badge gold">Main pool · Hero-Exclusive</span></div>
+        <div class="card"><h3>2. Общий основной пул</h3><p class="muted">Одна карта из <b>11–12 shared main</b> сувениров. Они входят в основной пул героя, но встречаются и у других героев со схожим стилем.</p><span class="badge purple">Main pool · Shared Main</span></div>
+        <div class="card"><h3>3. Гибкий пул</h3><p class="muted">Одна карта из <b>15–19 flex</b> сувениров: экономика, выживание, мобильность и универсальные эффекты.</p><span class="badge green">Flex pool</span></div>
+      </div>
+      <div class="note" style="margin-top:14px"><b>Итого:</b> на старте забега приз у входа (Door Prize) даёт <b>3 варианта</b> — по одному из каждой корзины. Основной пул — это не одна корзина, а две: <b>4–5 hero-exclusive + 11–12 shared main = 16</b>. Гибкий пул идёт отдельно. Вы выбираете <b>1 из 3</b>, таймер — ${D.mode.souvenirTimer} секунд, лимита на количество сувениров нет.</div>
+      <div class="note purple" style="margin-top:10px"><b>После боссов</b> у Crumpy другой выбор: случайный сувенир, Rare/Legendary аугмент для одного из ваших сувениров или обмен одного сувенира на другой. Это уже не тот же экран из трёх карт.</div>
+      <div class="controls">
+        <input type="text" id="souv-search" placeholder="Поиск сувенира…" value="${esc(state.souvSearch)}">
+        <select id="souv-hero"><option value="">Все герои</option>${D.heroes.map(h => `<option value="${h.id}" ${state.souvHero === h.id ? "selected" : ""}>${esc(h.name)}</option>`).join("")}</select>
+        <select id="souv-tier"><option value="">Все пулы</option><option value="exclusive" ${state.souvTier === "exclusive" ? "selected" : ""}>Герой-эксклюзив</option><option value="shared" ${state.souvTier === "shared" ? "selected" : ""}>Общий основной пул</option><option value="main" ${state.souvTier === "main" ? "selected" : ""}>Есть в основном пуле</option><option value="flex" ${state.souvTier === "flex" ? "selected" : ""}>Есть в гибком пуле</option><option value="main+flex" ${state.souvTier === "main+flex" ? "selected" : ""}>Основной + гибкий</option><option value="unused" ${state.souvTier === "unused" ? "selected" : ""}>Не в пулах</option></select>
+      </div>
+      <div class="grid g4">${list.map(souvenirCard).join("") || `<div class="empty">Ничего не найдено.</div>`}</div>
+    `;
+  }
+  function viewSouvenir(id) {
+    const s = S[id];
+    if (!s) return `<div class="empty">Сувенир не найден.</div>`;
+    return `
+      <div class="breadcrumb"><a href="#/souvenirs">Сувениры</a> / ${esc(sName(s))}</div>
+      <div class="hero-head card" style="padding:22px">
+        ${icon(s.icon, "xl")}
+        <div class="info">
+          <div class="pill-row"><span class="badge ${s.tier === "main" ? "gold" : s.tier === "flex" ? "purple" : "dim"}">${TIER_RU[s.tier] || s.tier}</span>${s.exclusive ? '<span class="badge green">Только для одного героя</span>' : ""}<span class="badge">${s.main.length} осн. · ${s.flex.length} гибк.</span></div>
+          <h1>${esc(sName(s))}</h1>
+          <div class="small muted mono">${esc(s.id)}</div>
+          <div class="pill-row" style="margin-top:10px">${paramBadges(s)}</div>
+        </div>
+      </div>
+      <div class="grid g2" style="margin-top:16px">
+        <div class="card">${sectionHead("Эффект", "из игровых файлов")}${descHtml(sDesc(s))}${Object.keys(s.values).length ? `<div style="margin-top:12px">${valueTable(s.values)}</div>` : ""}</div>
+        <div class="card">${sectionHead("Аугменты сувенира", `${s.augments.length} улучшений`)}
+          ${s.augments.length ? `<div class="table-wrap"><table><thead><tr><th>Улучшение</th><th>Значения по уровням</th></tr></thead><tbody>${s.augments.map(a => `<tr><td>${esc(a.name)}</td><td>${Object.entries(a.stats).map(([k, v]) => `<span class="tag" style="margin:2px">${esc(k)}: <b class="gold">${esc(v)}</b></span>`).join(" ")}</td></tr>`).join("")}</tbody></table></div>` : '<div class="muted small">У этого сувенира нет отдельных аугментов.</div>'}
+        </div>
+      </div>
+      ${sectionHead("Пулы героев", "Кому может выпасть")}
+      <div class="grid g2">
+        <div class="card"><h4>Основной пул</h4><div class="sr-hero">${s.main.map(heroChip).join("") || '<span class="muted">Нет</span>'}</div></div>
+        <div class="card"><h4>Гибкий пул</h4><div class="sr-hero">${s.flex.map(heroChip).join("") || '<span class="muted">Нет</span>'}</div></div>
+      </div>
+    `;
+  }
+
+  /* ---------------------------------------------------------------- augments */
+  function viewAugments() {
+    const h = H[state.augHero] || D.heroes[0];
+    const groups = {};
+    (h.augments || []).forEach(a => { if (state.augSearch && !(`${a.abilityName} ${a.stats.map(x => x.label).join(" ")}`.toLowerCase().includes(state.augSearch.toLowerCase()))) return; (groups[a.abilityId] = groups[a.abilityId] || { name: a.abilityName, list: [] }).list.push(a); });
+    return `
+      <h1>Аугменты</h1>
+      <p class="muted">Есть четыре разных слоя: аугменты способностей конкретного героя, общие сокет-аугменты предметов, трейд-оффы у NPC и Eldritch-штрафы. Ниже — все категории.</p>
+      ${sectionHead("Аугменты способностей", "Выберите героя, чтобы увидеть его пул")}
+      <div class="controls">
+        <select id="aug-hero">${D.heroes.map(x => `<option value="${x.id}" ${x.id === h.id ? "selected" : ""}>${esc(x.name)}</option>`).join("")}</select>
+        <input type="text" id="aug-search" placeholder="Поиск по способности или стате…" value="${esc(state.augSearch)}">
+        <span class="badge gold">${h.augments.length} аугментов</span>
+      </div>
+      <div class="grid g2">
+        ${Object.values(groups).map(g => `<div class="card"><h3>${esc(g.name)}</h3><div class="muted small mono">${esc(g.list[0].abilityId)}</div>${g.list.map(a => `<div class="aug-row"><div class="an">${esc(a.stats.map(s => s.label).join(" · "))}</div><div class="av">${statsChips(a.stats)}</div></div>`).join("")}</div>`).join("") || `<div class="empty">Ничего не найдено.</div>`}
+      </div>
+      ${sectionHead("Общие сокет-аугменты", "Не привязаны к конкретной способности героя")}
+      <div class="grid g2">
+        ${D.generalAugments.socket.map(a => `<div class="card"><h4>${esc(a.name)}</h4><div class="desc">${a.desc}</div><div class="pill-row" style="margin-top:10px">${Object.entries(a.values).map(([k,v]) => `<span class="badge gold">${esc(k)}: ${esc(v)}</span>`).join("")}</div></div>`).join("")}
+      </div>
+      <div class="note" style="margin-top:12px"><b>Item Extra Charge — на что ставить.</b> Работает только на предметах с <b>активной способностью и кулдауном</b>. На чистых пассивах (Timeless Relic, Spell Prism, Elven Tunic, Echo Sabre — у неё пассив с внутренним КД 5 с) и на toggle-предметах без нормального КД (Radiance, Armlet, Phase Boots, Power Treads) смысла нет. Лучшие цели — BKB, Refresher, Shiva's Guard, Pipe, Crimson Guard, Guardian Greaves, Boots of Bearing, Dagon, Blink, Force Staff, Hurricane Pike, Wind Waker, Cyclone, Orchid, Bloodthorn, Rod of Atos, Manta, Satanic, Glimmer Cape, Solar Crest.</div>
+      <div class="note purple" style="margin-top:10px"><b>Про Echo Sabre и Harpoon.</b> Echo Sabre не входит в 16 прямых офферов героя, но доступна как компонент Harpoon (Echo Sabre + Dragon Lance, рецепт бесплатный). Это не делает её активной: Item Extra Charge на неё не сработает. Ставьте заряд на сам <b>Harpoon</b> — у него актив с КД 19 секунд.</div>
+      ${sectionHead("Инструменты для сокетов", "Апгрейд, копирование и извлечение аугментов")}
+      <div class="grid g3">
+        ${D.generalAugments.tools.map(a => `<div class="card"><h4>${esc(a.name)}</h4><div class="desc">${a.desc}</div></div>`).join("")}
+      </div>
+      ${sectionHead("Трейд-оффы у NPC", "Временные баффы и штрафы на забег")}
+      <div class="note" style="margin-bottom:12px">Это не сокет-аугменты, а выбор у конкретного NPC в воздушном шлюзе. Обычно даёт плюс в одном и минус в другом — например, Splashy меняет атрибуты, Keeno торгует КД на радиус, а Bashy даёт урон ценой получаемого урона.</div>
+      <div class="grid g2">
+        ${(() => { const by = {}; D.generalAugments.eventNpc.forEach(a => (by[a.npc] = by[a.npc] || []).push(a)); return Object.entries(by).map(([npc, list]) => `<div class="card"><h3>${esc(npc)}</h3><div class="list">${list.map(a => `<div class="list-row"><div class="grow"><div class="nm">${esc(a.name)}</div><div class="ds" style="white-space:normal">${a.desc}</div></div></div>`).join("")}</div></div>`).join(""); })()}
+      </div>
+      ${sectionHead("Eldritch-штрафы", "Негативные сокет-аугменты, появляются с Jester")}
+      <div class="table-wrap"><table><thead><tr><th>Аугмент</th><th>Эффект</th><th>За редкость</th></tr></thead><tbody>
+        ${D.generalAugments.eldritch.map(a => `<tr><td><b>${esc(a.name)}</b></td><td>${Object.entries(a.stats).map(([k,v]) => `<span class="tag" style="margin:2px">${esc(k)}: <b class="red">${esc(v)}</b></span>`).join(" ")}</td><td class="dim">${Object.entries(a.perRarity).map(([k,v]) => `${esc(k)}: ${esc(v)}`).join("; ") || "—"}</td></tr>`).join("")}
+      </tbody></table></div>
+    `;
+  }
+
+  /* ---------------------------------------------------------------- blessings */
+  function blessMap() {
+    const nodes = B.nodes;
+    const xs = nodes.map(n => n.x), ys = nodes.map(n => n.y);
+    const minX = Math.min(...xs), maxX = Math.max(...xs), minY = Math.min(...ys), maxY = Math.max(...ys);
+    const W = 1000, Hh = 520, pad = 50;
+    const sx = (W - pad * 2) / Math.max(1, maxX - minX);
+    const sy = (Hh - pad * 2) / Math.max(1, maxY - minY);
+    const X = x => pad + (x - minX) * sx;
+    const Y = y => pad + (maxY - y) * sy;
+    const edges = B.edges.map(e => {
+      const a = BNODE[e.a], b = BNODE[e.b];
+      if (!a || !b) return "";
+      return `<line class="bm-edge" x1="${X(a.x).toFixed(1)}" y1="${Y(a.y).toFixed(1)}" x2="${X(b.x).toFixed(1)}" y2="${Y(b.y).toFixed(1)}" stroke="rgb(${e.color.join(",")})"/>`;
+    }).join("");
+    const circles = nodes.map(n => {
+      const r = 4 + Number(n.size || 4) * 1.15;
+      return `<g class="bm-node ${n.start ? "start" : ""}" data-bkey="${esc(n.key)}"><circle cx="${X(n.x).toFixed(1)}" cy="${Y(n.y).toFixed(1)}" r="${r.toFixed(1)}" fill="rgb(${n.color.join(",")})" stroke="rgba(0,0,0,.5)" stroke-width="1"/><circle class="bm-node-ring" cx="${X(n.x).toFixed(1)}" cy="${Y(n.y).toFixed(1)}" r="${(r + 2).toFixed(1)}"/><title>${esc(n.name)} · ${n.cost} очк. · ${esc(n.desc)}</title></g>`;
+    }).join("");
+    return `<div class="map-wrap"><svg class="blessmap" viewBox="0 0 ${W} ${Hh}" role="img" aria-label="Карта благословений">${edges}${circles}</svg></div>`;
+  }
+  function blessDetail(key) {
+    const n = BNODE[key];
+    if (!n) return "";
+    return `<div class="card bless-detail"><div class="pill-row"><span class="badge" style="border-color:rgb(${n.color.join(",")});color:rgb(${n.color.join(",")})">${esc(n.category)}</span>${n.start ? '<span class="badge gold">Стартовый узел</span>' : ""}</div><h3 style="margin-top:9px">${esc(n.name)}</h3><div class="desc">${esc(n.desc)}</div><div class="kv" style="margin-top:12px"><div class="k">Стоимость</div><div class="v gold">${n.cost} очк.</div><div class="k">Значение</div><div class="v">${esc(n.value)}</div><div class="k">ID</div><div class="v mono">${n.id}</div></div></div>`;
+  }
+  function viewBlessings() {
+    const byCat = {};
+    B.nodes.forEach(n => (byCat[n.category] = byCat[n.category] || []).push(n));
+    Object.values(byCat).forEach(arr => arr.sort((a, b) => a.x - b.x));
+    return `
+      <h1>Благословения</h1>
+      <p class="muted">Мета-древо за шестерёнки. Узлы покупаются навсегда и работают во всех будущих забегах; дерево можно сбросить и перераспределить очки. Стоимость узла — в очках, а не в шестерёнках; уровень пропуска стоит ${B.levelCost.base} + ${B.levelCost.perLevel} за каждый следующий уровень.</p>
+      <div class="grid g3">
+        <div class="stat"><b>${B.nodes.length}</b><span>узлов</span></div>
+        <div class="stat"><b>${B.categories.length}</b><span>веток</span></div>
+        <div class="stat"><b>${B.maxLevel}</b><span>максимальный уровень пропуска</span></div>
+        <div class="stat"><b>${B.totalNodeCost}</b><span>очков на все 64 узла</span></div>
+        <div class="stat"><b>${num(B.cogsToMaxLevel)}</b><span>шестерёнок до 80 уровня</span></div>
+        <div class="stat"><b>${B.heroUnlocks.length}</b><span>героев за шестерёнки</span></div>
+      </div>
+      <div class="note red" style="margin-top:16px"><b>Все благословения сразу вкачать нельзя.</b> Максимальный уровень пропуска — <b>${B.maxLevel} очков</b>, а суммарная стоимость всех ${B.nodes.length} узлов — <b>${B.totalNodeCost} очков</b>. Даже на максимуме вы выбираете примерно 4 полные ветки из 8 (по 18 очков) или эквивалентный набор. Полная стоимость 146 очков — ${num(B.cogsForAllNodes)} шестерёнок, но этот уровень недостижим из-за лимита 80.</div>
+      ${sectionHead("Сколько стоит прокачка", "Цена следующего очка растёт на 2 после каждой покупки")}
+      <div class="grid g2">
+        <div class="card"><h3>Формула</h3><p class="muted">Первый уровень стоит ${B.levelCost.base} шестерёнок, каждый следующий — на ${B.levelCost.perLevel} дороже. Сумма до уровня N:</p><div class="panel mono" style="font-size:13px;color:var(--gold2)">N × ${B.levelCost.base} + ${B.levelCost.perLevel} × N × (N − 1) / 2</div><p class="muted" style="margin-top:10px">Для 80 уровня: ${B.levelCost.base} + 22 + 24 + … + 178 = <b class="gold">${num(B.cogsToMaxLevel)}</b> шестерёнок.</p><p class="small dim">Бонус пати: +${B.levelCost.partyBonusPct}% к получаемым шестерёнкам за каждого дополнительного игрока. Он ускоряет фарм, но не снижает цену уровня.</p></div>
+        <div class="card"><h3>Ключевые уровни</h3><div class="table-wrap"><table><thead><tr><th>Уровень</th><th>Цена уровня</th><th>Всего шестерёнок</th></tr></thead><tbody>${[1, 10, 20, 30, 40, 50, 60, 70, 80].map(n => { const total = n * B.levelCost.base + B.levelCost.perLevel * n * (n - 1) / 2; const cost = B.levelCost.base + B.levelCost.perLevel * (n - 1); return `<tr><td><b>${n}</b></td><td>${num(cost)}</td><td class="gold">${num(total)}</td></tr>`; }).join("")}</tbody></table></div></div>
+      </div>
+      ${sectionHead("Карта древа", "Наведите на узел; клик — подробности")}
+      <div class="grid g2" style="grid-template-columns:1.6fr .9fr;align-items:start">
+        <div>${blessMap()}</div>
+        <div id="bless-detail">${blessDetail(state.blessSel)}</div>
+      </div>
+      ${sectionHead("Ветки", "По категориям")}
+      <div class="grid g2">
+        ${Object.entries(byCat).map(([cat, arr]) => `<div class="card bless-cat"><h3><span class="bless-dot" style="background:rgb(${arr[0].color.join(",")})"></span>${esc(cat)}</h3><div class="list">${arr.map(n => `<div class="list-row" data-bkey="${esc(n.key)}" style="cursor:pointer"><div class="grow"><div class="nm">${esc(n.name)} ${n.start ? '<span class="badge gold">старт</span>' : ""}</div><div class="ds">${esc(n.desc)}</div></div><span class="cost">${n.cost} очк.</span></div>`).join("")}</div></div>`).join("")}
+      </div>
+      ${sectionHead("Ветка «Везение»", "8 узлов · 18 очков · +36 Luck")}
+      <div class="grid g2">
+        <div class="card"><h3>Что такое Luck</h3><p class="muted">Это скрытый атрибут режима (<span class="mono">EDarkCarnivalGameModeAttribute_Luck</span>), а не отображаемый стат героя. Он участвует в роллах аугментов: по описанию ветки и поведению режима — повышает шанс получить аугменты и/или их более высокую редкость. Точной формулы «сколько процентов даёт 1 Luck» в клиентских файлах нет: в vdata есть только сам атрибут и значения узлов.</p><p class="small dim">Поэтому ветку нельзя точно перевести в «+X% к легендаркам». Можно сказать только, что 6 узлов суммарно дают +36 Luck.</p></div>
+        <div class="card"><h3>Два ключевых узла</h3><p class="muted"><b>Легендарные примочки</b> (3 очка) удваивают шанс легендарной примочки. Базовый шанс в режиме — 1%, плюс небольшой рост за каждую неудачную попытку; после узла база становится 2%.</p><p class="muted"><b>Дополнительные примочки</b> (6 очков) добавляют ещё 1 базовый предмет с примочкой в каждый ролл магазина. Это не «ещё один шанс», а гарантированно дополнительный предмет с аугментом.</p></div>
+      </div>
+      <div class="table-wrap" style="margin-top:12px"><table><thead><tr><th>Порядок</th><th>Узел</th><th>Цена</th><th>Всего в ветке</th><th>Эффект</th></tr></thead><tbody>
+        ${(() => { let cum = 0; return B.nodes.filter(n => n.category === "Везение").sort((a,b) => a.x - b.x).map((n,i) => { cum += n.cost; return `<tr><td>${i+1}</td><td><b>${esc(n.name)}</b></td><td>${n.cost}</td><td class="gold">${cum}</td><td>${n.type === "luck_increase" ? `+${n.value} Luck` : esc(n.desc)}</td></tr>`; }).join(""); })()}
+      </tbody></table></div>
+      <div class="note" style="margin-top:12px"><b>Порядок покупки:</b> ветка линейная. Чтобы добраться до «Легендарных примочек», нужно сначала вложить 6 очков (3 узла удачи + сам узел). До «Дополнительных примочек» — все 18 очков. 18 очков с нуля стоят <b>666 шестерёнок</b> (20 + 22 + … + 54), а при лимите 80 очков полная ветка Везения забирает 22,5% всего билда.</div>
+
+      ${sectionHead("Разблокировка героев", "8 стартовых + 21 за шестерёнки")}
+      <div class="grid g3">
+        <div class="card"><h3>Стартовые</h3><div class="sr-hero">${B.startHeroes.map(heroChip).join("")}</div></div>
+        ${B.heroUnlocks.map(u => `<div class="card"><div class="split"><b>${esc(heroName(u.hero))}</b><span class="badge ${u.chapter2 ? "purple" : "gold"}">${u.chapter2 ? "Глава 2" : "100 Cogs"}</span></div><div class="small muted">${u.chapter2 ? "Откроется в Act 2 Chapter 2" : "Доступен для покупки"}</div><a class="badge" style="margin-top:8px" href="#/hero/${slug(u.hero)}">Открыть героя</a></div>`).join("")}
+      </div>
+    `;
+  }
+
+  /* ---------------------------------------------------------------- rounds */
+  function viewRounds() {
+    const m = D.mode;
+    return `
+      <h1>Забег</h1>
+      <p class="muted">15 раундов: три stage-блока по 3 комнаты + финал, два сайдшоу и финальный босс. После победы доступен Encore — второй этап Кольяччи.</p>
+      <div class="grid g4">
+        <div class="stat"><b>${m.players}</b><span>игрока</span></div>
+        <div class="stat"><b>${m.lives}</b><span>жизни на старте</span></div>
+        <div class="stat"><b>${m.starThresholds.join("/")}</b><span>порог звёзд</span></div>
+        <div class="stat"><b>${num(m.lifePrice)}</b><span>цена жизни (до ${num(m.lifeMaxPrice)})</span></div>
+      </div>
+      ${sectionHead("Раунды", "Названия и варианты комнат")}
+      <div class="table-wrap"><table><thead><tr><th>#</th><th>Раунд</th><th>Комнаты</th><th>XP</th><th>Золото</th><th>Курица</th><th>Лавка до</th><th>Примечание</th></tr></thead><tbody>
+        ${m.rounds.map(r => `<tr><td>${r.n}</td><td><b>${esc(r.name)}</b></td><td>${r.encounters.map(esc).join("<br>")}</td><td>${num(r.xp)}</td><td>${num(r.gold)}</td><td class="gold">${r.chickenGold ? num(r.chickenGold) : "—"}</td><td>${r.shopMax ? num(r.shopMax) : "—"}</td><td>${r.boss ? '<span class="badge red">Босс становится элитой</span>' : r.noRewards ? '<span class="badge dim">Без награды за бой</span>' : ""}</td></tr>`).join("")}
+      </tbody></table></div>
+
+      ${sectionHead("Ящики и бонусная курица", "Откуда берётся 500–4 000 золота")}
+      <div class="grid g3">
+        <div class="card"><h3>Шанс</h3><div class="stat"><b>1 / ${m.crateChickenChanceInN}</b><span>${(100 / m.crateChickenChanceInN).toFixed(1)}% за разбитый ящик</span></div><p class="muted" style="margin-top:12px">В файле <span class="mono">dark_carnival_game_mode.vdata</span> стоит <span class="mono">m_nCrateBonusChickenChance = ${m.crateChickenChanceInN}</span>. Схема поля прямо говорит: <i>«Breaking a crate has a 1 in N chance to release a bonus chicken instead of its drop»</i>. То есть курица <b>заменяет</b> обычный дроп ящика, а не добавляется к нему.</p></div>
+        <div class="card"><h3>Курица</h3><div class="stat"><b>${m.crateChickenDuration} сек</b><span>живёт после вылупления</span></div><p class="muted" style="margin-top:12px">Даёт золото всей команде. Награда растёт по раундам: 500 на Stage 1-1, 1 050 на Stage 1-3, 1 850 на Stage 2-1, 3 200 на Stage 3-1 и 4 000 в Grand Finale. Точные значения — в колонке «Курица» выше.</p></div>
+        <div class="card"><h3>Ящики</h3><div class="stat"><b>${m.crateCountDefault}</b><span>ящика на старте раунда</span></div><p class="muted" style="margin-top:12px">Новый ящик появляется каждые ${m.crateRespawnDefault} секунд (значения по умолчанию из схемы; в vdata режима не переопределены). Кроме курицы, из ящиков падают зелья здоровья и маны. Шанс считается отдельно за каждый разбитый ящик.</p></div>
+      </div>
+
+      ${sectionHead("Опциональные объективы", "Один объектив на группу раундов")}
+      <div class="grid g3">
+        ${m.optionalObjectives.map(o => `<div class="card"><div class="split"><h3>${esc(o.name)}</h3><span class="badge ${o.linear ? "purple" : "gold"}">${o.linear ? "Линейные карты" : "Обычные карты"}</span></div><p class="muted">${esc(o.desc)}</p><div class="pill-row"><span class="badge green">≈${o.chanceIfEligible}% если подходит карта</span></div></div>`).join("")}
+      </div>
+      <div class="note" style="margin-top:14px"><b>Про вероятности.</b> В <span class="mono">dark_carnival_game_mode.vdata</span> нет весов для объективов — только флаг <span class="mono">m_bAllowLinearMaps</span>. На линейной карте доступны 3 типа (Защита, Спасение, Захват аванпостов), на обычной — 3 других (Сопровождение, Доставка, Кнопки). Если выбор равномерный, шанс каждого — <b>1/3 ≈ 33,3%</b> при условии, что объектив вообще появился. Общая вероятность появления объектива зависит от карты и в клиентских файлах не задана. <span class="mono">Eldritch / Defeat Elite</span> — отдельный объектив, он не входит в эти шесть.</div>
+      <div class="grid g2">
+        <div class="card"><h3>Когда появляются</h3><p class="muted">Группы раундов: ${m.optionalObjectiveGroups.map(g => `<b>${g.rounds.join("–")}</b>`).join(", ")}. В каждой группе — ${m.optionalObjectiveGroups[0] ? m.optionalObjectiveGroups[0].count : 1} объектив. Спавн через ${m.optionalObjectiveSpawnDelay} секунд после начала раунда.</p></div>
+        <div class="card"><h3>Что это даёт</h3><p class="muted">Успешный объектив даёт награду (золото/предмет/сувенир — зависит от конкретного события) и учитывается в послематчевом достижении «Most Objectives». Провал не блокирует прохождение комнаты.</p></div>
+      </div>
+
+      ${sectionHead("Сложности", "Каждая следующая открывается после победы")}
+      <div class="grid g2">
+        ${m.difficulties.map(d => `<div class="card"><div class="split"><h3>${esc(d.name)}</h3><span class="badge ${d.level >= 5 ? "red" : "gold"}">${d.level}</span></div><div class="small muted">${d.modifier}</div><div class="pill-row" style="margin-top:8px"><span class="tag">${d.damageBonusPct}% к урону</span><span class="tag">${d.healthBonusPct}% к здоровью</span></div></div>`).join("")}
+      </div>
+
+      ${sectionHead("Экономика и правила", "Из dark_carnival_game_mode.vdata")}
+      <div class="grid g2">
+        <div class="card"><h3>Магазин</h3><div class="kv"><div class="k">Слотов</div><div class="v">${m.shopSlots}</div><div class="k">Реролл</div><div class="v">${m.rerollStart} + ${m.rerollStep} за реролл + квадратичный рост</div><div class="k">Скидка</div><div class="v">${m.discountPct}%</div><div class="k">Выбор сувенира</div><div class="v">${m.souvenirTimer} секунд</div></div></div>
+        <div class="card"><h3>Смерть и жизни</h3><div class="kv"><div class="k">Возрождение</div><div class="v">${m.respawnTime} секунд</div><div class="k">Потеря HP</div><div class="v">${m.startingHealthLossPerDeath}% за смерть без возрождения, максимум ${m.maxHealthLossFromDeaths}%</div><div class="k">Цена жизни</div><div class="v">${num(m.lifePrice)} золота (максимум ${num(m.lifeMaxPrice)})</div></div></div>
+        <div class="card"><h3>Звёзды</h3><div class="kv"><div class="k">Пороги</div><div class="v">${m.starThresholds.join(" / ")}</div><div class="k">Билеты</div><div class="v">${m.ticketsPerStar} за звезду, ${m.ticketsFirstForm} + ${m.ticketsSecondForm} за формы босса</div></div></div>
+        <div class="card"><h3>Враги</h3><div class="kv"><div class="k">Лимит</div><div class="v">${m.maxEnemies} живых врагов</div><div class="k">Усиление сложности</div><div class="v">+${m.ascensionDamagePct}% урона и +${m.ascensionHealthPct}% HP за уровень</div></div></div>
+      </div>
+    `;
+  }
+
+  /* ---------------------------------------------------------------- npcs */
+  function viewNpcs() {
+    return `
+      <h1>NPC и мини-игры</h1>
+      <p class="muted">В воздушных шлюзах между комнатами встречаются торговцы и мини-игры. Часть из них даёт постоянные эффекты на забег, часть — риск/награду.</p>
+      <div class="grid g2">
+        ${D.npcs.map(n => `<div class="card"><div class="split"><h3>${esc(n.name)}</h3><span class="badge gold">${esc(n.role)}</span></div><div class="desc">${esc(n.text)}</div></div>`).join("")}
+      </div>
+      ${sectionHead("Мини-игры и достижения", "Связанные испытания")}
+      <div class="grid g3">
+        <div class="card"><h3>Double or Nothing</h3><p class="muted">Яйкин предлагает удвоить награду за яйцо. Победа — достижение «Выиграйте двойную ставку у Яйкина».</p></div>
+        <div class="card"><h3>Big Top Brawl</h3><p class="muted">Арена на выживание. Останьтесь последним — достижение и эмотикон.</p></div>
+        <div class="card"><h3>Crumpy / Smitty / Shifty</h3><p class="muted">Три способа усилить билд: случайный сувенир, тюнинг аугментов под одну способность и «выращивание» аугментов на предмете за 3 комнаты.</p></div>
+      </div>
+    `;
+  }
+
+  /* ---------------------------------------------------------------- about */
+  function viewAbout() {
+    const c = D.meta.counts;
+    return `
+      <h1>О данных</h1>
+      <p class="muted">Вики собрана локально из установленной Dota 2 (build ${esc(D.meta.build)}, патч ${esc(D.meta.patch)}) и зеркала GameTracking-Dota2. Никаких внешних API в рантайме: страница работает офлайн.</p>
+      <div class="grid g3">
+        <div class="stat"><b>${c.heroes}</b><span>героев</span></div>
+        <div class="stat"><b>${c.antiques}</b><span>реликвий</span></div>
+        <div class="stat"><b>${c.souvenirs}</b><span>сувениров</span></div>
+        <div class="stat"><b>${c.abilityAugments}</b><span>аугментов способностей</span></div>
+        <div class="stat"><b>${c.souvenirAugments}</b><span>аугментов сувениров</span></div>
+        <div class="stat"><b>${c.blessings}</b><span>благословений</span></div>
+      </div>
+      ${sectionHead("Источники", "Файлы, из которых собраны данные")}
+      <div class="table-wrap"><table><thead><tr><th>Файл</th><th>Что взято</th></tr></thead><tbody>
+        <tr><td class="mono">scripts/dark_carnival_game_mode_achievements.vdata</td><td>достижения, условия, ID</td></tr>
+        <tr><td class="mono">scripts/events/dark_carnival.eventdef</td><td>точные награды за достижения</td></tr>
+        <tr><td class="mono">scripts/dark_carnival_game_mode_item_pool.vdata</td><td>пулы предметов, реликвий и сувениров по героям</td></tr>
+        <tr><td class="mono">scripts/events/dark_carnival/blessings.vdata</td><td>мета-древо, цены, герои за шестерёнки</td></tr>
+        <tr><td class="mono">scripts/dark_carnival_game_mode.vdata</td><td>раунды, экономика, сложности</td></tr>
+        <tr><td class="mono">dota_addons/dark_carnival/scripts/npc/npc_items_custom.txt</td><td>реликвии и рецепты</td></tr>
+        <tr><td class="mono">dota_addons/dark_carnival/scripts/npc/npc_items_relics.txt</td><td>сувениры и их эффекты</td></tr>
+        <tr><td class="mono">dota_addons/dark_carnival/scripts/npc/npc_items_affixes.txt</td><td>аугменты способностей</td></tr>
+        <tr><td class="mono">dota_addons/dark_carnival/scripts/npc/npc_items_souvenir_affixes.txt</td><td>аугменты сувениров</td></tr>
+        <tr><td class="mono">resource/localization/dark_carnival_game_mode_*.txt</td><td>русские и английские тексты</td></tr>
+      </tbody></table></div>
+      ${sectionHead("Ограничения", "Что стоит знать")}
+      <div class="note red"><b>Награды.</b> Часть наград в клиенте может быть скрыта до Act 2 Chapter 2. Для достижения «Король кукол» в <span class="mono">eventdef</span> нет блока награды — вероятно, оно откроется позже или завязано на другую систему.</div>
+      <div class="note"><b>Переводы.</b> Русская локализация неполная: если строки нет, используется английская. Названия предметов и способностей оставлены как в игре.</div>
+      <div class="note purple"><b>Иконки.</b> Иконки извлечены из локального VPK и сконвертированы в PNG. Khanda использует иконку <span class="mono">angels_demise</span> из своего <span class="mono">AbilityTextureName</span>.</div>
+      <div class="note"><b>Luck.</b> Точная формула атрибута <span class="mono">EDarkCarnivalGameModeAttribute_Luck</span> в клиентских файлах не раскрыта. Известны только значения узлов (+36 Luck суммарно) и отдельные механики: удвоение шанса легендарной примочки и дополнительный предмет с аугментом.</div>
+      <div class="note"><b>Два сувенира</b> (<span class="mono">monkeys_paw</span>, <span class="mono">riftshadow_crystal</span>) есть в определениях, но не входят ни в один пул героев; они помечены как «Не в пулах».</div>
+      <p class="small dim" style="margin-top:20px">Сгенерировано: ${esc(D.meta.generated)}. Если Valve выпустит хотфикс — данные нужно перегенерировать из новой сборки.</p>
+    `;
+  }
+
+  /* ---------------------------------------------------------------- router */
+  function route(opts) {
+    const active = document.activeElement;
+    const activeId = active && active.id;
+    const selStart = active && typeof active.selectionStart === "number" ? active.selectionStart : null;
+    const raw = (location.hash || "#/overview").replace(/^#\/?/, "");
+    const [view, ...rest] = raw.split("/");
+    state.view = view || "overview";
+    state.id = rest.length ? decodeURIComponent(rest.join("/")) : null;
+    let html = "";
+    switch (state.view) {
+      case "overview": html = viewOverview(); break;
+      case "achievements": html = viewAchievements(); break;
+      case "heroes": html = viewHeroes(); break;
+      case "hero": html = viewHero(state.id); break;
+      case "antiques": html = viewAntiques(); break;
+      case "antique": html = viewAntique(state.id); break;
+      case "souvenirs": html = viewSouvenirs(); break;
+      case "souvenir": html = viewSouvenir(state.id); break;
+      case "augments": html = viewAugments(); break;
+      case "blessings": html = viewBlessings(); break;
+      case "rounds": html = viewRounds(); break;
+      case "npcs": html = viewNpcs(); break;
+      case "about": html = viewAbout(); break;
+      default: html = `<div class="empty">Страница не найдена. <a href="#/overview">На главную</a></div>`;
+    }
+    $("#view").innerHTML = html;
+    renderNav();
+    bindView();
+    if (activeId) {
+      const el = document.getElementById(activeId);
+      if (el) {
+        el.focus({ preventScroll: true });
+        if (selStart != null && typeof el.setSelectionRange === "function") {
+          try { el.setSelectionRange(selStart, selStart); } catch (e) {}
+        }
+      }
+    }
+    if (!opts || !opts.keepScroll) window.scrollTo({ top: 0, behavior: "instant" in window ? "instant" : "auto" });
+    $("#sidebar").classList.remove("open");
+  }
+
+  /* ---------------------------------------------------------------- bindings */
+  function bindView() {
+    const v = state.view;
+    if (v === "achievements") {
+      $$("[data-achfilter]").forEach(el => el.onclick = () => { state.achFilter = el.dataset.achfilter; route({keepScroll:true}); });
+      const inp = $("#ach-search"); if (inp) inp.oninput = e => { state.achSearch = e.target.value; route({keepScroll:true}); };
+    }
+    if (v === "heroes") {
+      const bind = (id, key) => { const el = $(id); if (el) el.oninput = el.onchange = e => { state[key] = e.target.value; route({keepScroll:true}); }; };
+      bind("#hero-search", "heroSearch"); bind("#hero-attr", "heroAttr"); bind("#hero-status", "heroStatus"); bind("#hero-role", "heroRole");
+    }
+    if (v === "antiques") {
+      const bind = (id, key) => { const el = $(id); if (el) el.oninput = el.onchange = e => { state[key] = e.target.value; route({keepScroll:true}); }; };
+      bind("#ant-search", "antSearch"); bind("#ant-hero", "antHero"); bind("#ant-cat", "antCat");
+    }
+    if (v === "souvenirs") {
+      const bind = (id, key) => { const el = $(id); if (el) el.oninput = el.onchange = e => { state[key] = e.target.value; route({keepScroll:true}); }; };
+      bind("#souv-search", "souvSearch"); bind("#souv-hero", "souvHero"); bind("#souv-tier", "souvTier");
+    }
+    if (v === "augments") {
+      const sel = $("#aug-hero"); if (sel) sel.onchange = e => { state.augHero = e.target.value; route({keepScroll:true}); };
+      const inp = $("#aug-search"); if (inp) inp.oninput = e => { state.augSearch = e.target.value; route({keepScroll:true}); };
+    }
+    if (v === "blessings") {
+      $$("[data-bkey]").forEach(el => el.onclick = () => {
+        state.blessSel = el.dataset.bkey;
+        const box = $("#bless-detail"); if (box) box.innerHTML = blessDetail(state.blessSel);
+        $$("[data-bkey]").forEach(x => x.classList.toggle("active", x.dataset.bkey === state.blessSel));
+      });
+    }
+  }
+
+  /* ---------------------------------------------------------------- global events */
+  function init() {
+    buildSearch();
+    renderNav();
+    $("#search").addEventListener("input", e => doSearch(e.target.value));
+    $("#search").addEventListener("focus", e => { if (e.target.value.trim().length >= 2) doSearch(e.target.value); });
+    document.addEventListener("click", e => {
+      if (!e.target.closest(".search-wrap")) $("#search-results").classList.remove("show");
+      const sr = e.target.closest(".sr-item");
+      if (sr && sr.dataset.url) { location.hash = sr.dataset.url; $("#search-results").classList.remove("show"); $("#search").value = ""; }
+    });
+    $("#menu-btn").onclick = () => $("#sidebar").classList.toggle("open");
+    $("#scroll-top").onclick = () => window.scrollTo({ top: 0, behavior: "smooth" });
+    window.addEventListener("scroll", () => $("#scroll-top").classList.toggle("show", window.scrollY > 500));
+    window.addEventListener("hashchange", route);
+    route();
+  }
+  document.addEventListener("DOMContentLoaded", init);
+})();
+
+
+

@@ -1,0 +1,49 @@
+<!doctype html>
+<html lang="ru">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>The Midway of Madness — вики</title>
+  <meta name="description" content="Локальная вики по режиму The Midway of Madness в Dota 2: достижения, герои, реликвии, сувениры, аугменты и благословения.">
+  <link rel="stylesheet" href="styles.css">
+</head>
+<body>
+  <div class="app">
+    <aside class="sidebar" id="sidebar">
+      <a class="brand" href="#/overview" style="text-decoration:none;color:inherit">
+        <span class="mark">🎪</span>
+        <span><b>Midway of Madness</b><small>Dark Carnival · Act 2</small></span>
+      </a>
+      <nav class="nav" id="nav"></nav>
+      <div class="sidefoot">
+        Патч 7.42a · build 7011<br>
+        Данные из локальной Dota 2<br>
+        <span class="dim">Работает офлайн</span>
+      </div>
+    </aside>
+
+    <main class="main">
+      <div class="topbar">
+        <button class="menu-btn" id="menu-btn" aria-label="Меню">☰</button>
+        <div class="search-wrap">
+          <span class="sicon">🔎</span>
+          <input class="search" id="search" type="text" placeholder="Поиск: герой, реликвия, сувенир, достижение…" autocomplete="off">
+          <div class="search-results" id="search-results"></div>
+        </div>
+        <div class="build">build 7011 · 7.42a</div>
+      </div>
+
+      <div class="content" id="view"></div>
+      <footer>
+        Локальная вики по The Midway of Madness. Данные извлечены из файлов Dota 2 и GameTracking-Dota2.
+        Названия предметов и способностей принадлежат Valve.
+      </footer>
+    </main>
+  </div>
+
+  <button class="scroll-top" id="scroll-top" aria-label="Наверх">↑</button>
+
+  <script src="data.js"></script>
+  <script src="app.js"></script>
+</body>
+</html>
