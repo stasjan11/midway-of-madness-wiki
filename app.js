@@ -8,6 +8,7 @@
   const ACH = Object.fromEntries(D.achievements.map(a => [a.key, a]));
   const B = D.blessings;
   const BNODE = Object.fromEntries(B.nodes.map(n => [n.key, n]));
+  const NOTES = window.SOUVENIR_NOTES || {};
   const $ = (s, el) => (el || document).querySelector(s);
   const $$ = (s, el) => Array.from((el || document).querySelectorAll(s));
   const esc = s => String(s == null ? "" : s).replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
@@ -23,7 +24,9 @@
     augHero: D.heroes[0] ? D.heroes[0].id : "", augSearch: "",
     blessSel: B.nodes.find(n => n.start) ? B.nodes.find(n => n.start).key : (B.nodes[0] && B.nodes[0].key),
     toolsTab: "collection", trackerCat: "souvenirs", trackerSearch: "",
-    calc: { level: 0, cogs: 0, difficulty: 1, party: 1, stars: 45, firstClear: true }
+    calc: { level: 0, cogs: 0, difficulty: 1, party: 1, stars: 45, firstClear: true },
+    shop: { hero: D.heroes[0] ? D.heroes[0].id : "", round: 7, targetType: "item", target: "", souvenirTarget: "", rerolls: 5, locked: 0, free: 0, discount: 0, shopView: "shop" },
+    syn: { hero: D.heroes[0] ? D.heroes[0].id : "", mode: "relics", focus: "" }
   };
 
   const TRACK_KEY = "midway.collection.v1";
@@ -48,6 +51,14 @@
     Disabler: "Контроль", Nuker: "Нюкер", Escape: "Побег", Pusher: "Пушер", Jungler: "Лесник"
   };
   const TIER_RU = { "main": "Основной пул", "flex": "Гибкий пул", "main+flex": "Встречается в обоих типах", "unused": "Не в пулах" };
+  const ABILITY_LABELS = {
+    AbilityCooldown: "КД способности", AbilityManaCost: "Стоимость маны", AbilityCastRange: "Дальность каста",
+    AbilityCharges: "Заряды", AbilityChargeRestoreTime: "Восстановление заряда", additional_levels: "Доп. уровни",
+    cooldown: "КД", mana_cost: "Мана", cast_range: "Дальность каста", radius: "Радиус", duration: "Длительность",
+    damage: "Урон", damage_pct: "Урон, %", bonus_damage: "Бонусный урон", attack_speed: "Скорость атаки",
+    move_speed: "Скорость передвижения", bonus_armor: "Броня", bonus_health: "Здоровье", bonus_mana: "Мана",
+    lifesteal_pct: "Вампиризм, %", spell_amp: "Маг. усиление"
+  };
   function plural(n, one, few, many) {
     const x = Math.abs(Number(n) || 0) % 100, y = x % 10;
     if (x > 10 && x < 20) return many;
@@ -67,6 +78,35 @@
   function heroName(id) { return H[id] ? H[id].name : id; }
   function sName(s) { return s && (s.nameRu || s.name) || ""; }
   function sDesc(s) { return s && (s.descRu || s.desc) || ""; }
+  const statLabel = k => (D.statLabels && D.statLabels[k]) || ABILITY_LABELS[k] || k;
+  function autoCons(s) {
+    const out = [];
+    Object.entries(s.values || {}).forEach(([k, v]) => {
+      if (k === "attack_speed_reduction") { out.push(`−${esc(v)}% скорости атаки за каждый стак.`); return; }
+      const nums = String(v).match(/-?\d+(?:[.,]\d+)?/g);
+      if (nums && nums.some(x => parseFloat(String(x).replace(",", ".")) < 0)) out.push(`${esc(statLabel(k))}: ${esc(v)}.`);
+    });
+    return out;
+  }
+  function souvNote(s) {
+    const n = NOTES[s.id] || {};
+    const pros = (n.pros || []).slice();
+    const cons = (n.cons || []).slice();
+    if (!cons.length) autoCons(s).forEach(x => cons.push(x));
+    return { pros, cons, verdict: n.verdict || "", curated: !!(n.pros || n.cons || n.verdict) };
+  }
+  function notesBlock(s) {
+    const n = souvNote(s);
+    if (!n.pros.length && !n.cons.length) return "";
+    const list = arr => arr.length ? `<ul class="plusminus">${arr.map(x => `<li>${esc(x)}</li>`).join("")}</ul>` : '<div class="small dim">Нет заметных минусов.</div>';
+    return `${sectionHead("Плюсы и минусы", n.curated ? "редакционные заметки, не из vdata" : "выведено из отрицательных значений")}
+      <div class="grid g2">
+        <div class="card pm-card pros"><h3>Плюсы</h3>${list(n.pros)}</div>
+        <div class="card pm-card cons"><h3>Минусы</h3>${list(n.cons)}</div>
+      </div>
+      ${n.verdict ? `<div class="note" style="margin-top:12px"><b>Как играть:</b> ${esc(n.verdict)}</div>` : ""}
+      <div class="small dim" style="margin-top:8px">Это субъективные заметки по описаниям и механике, а не поля из игровых файлов. Они не влияют на расчёты трекера и калькулятора.</div>`;
+  }
   function heroChip(id) {
     const h = H[id];
     if (!h) return "";
@@ -116,7 +156,7 @@
     const out = [];
     D.heroes.forEach(h => out.push({ type: "Герой", title: h.name, sub: `${h.attrRu} · ${h.roles.map(r => ROLE_RU[r] || r).join(", ")}`, url: `#/hero/${slug(h.id)}`, text: `${h.name} ${h.attrRu} ${h.roles.join(" ")}` }));
     D.antiques.forEach(a => out.push({ type: "Реликвия", title: a.name, sub: `${CAT_RU[a.category] || a.category} · ${num(a.totalCost)} золота`, url: `#/antique/${slug(a.id)}`, text: `${a.name} ${a.id} ${a.desc}` }));
-    D.souvenirs.forEach(s => out.push({ type: "Сувенир", title: sName(s), sub: TIER_RU[s.tier] || s.tier, url: `#/souvenir/${slug(s.id)}`, text: `${s.name} ${s.nameRu || ""} ${s.id} ${s.desc} ${s.descRu || ""} ${s.main.join(" ")} ${s.flex.join(" ")}` }));
+    D.souvenirs.forEach(s => { const n = souvNote(s); out.push({ type: "Сувенир", title: sName(s), sub: TIER_RU[s.tier] || s.tier, url: `#/souvenir/${slug(s.id)}`, text: `${s.name} ${s.nameRu || ""} ${s.id} ${s.desc} ${s.descRu || ""} ${s.main.join(" ")} ${s.flex.join(" ")} ${n.pros.join(" ")} ${n.cons.join(" ")} ${n.verdict}` }); });
     D.achievements.forEach(a => out.push({ type: "Достижение", title: a.name, sub: a.condition, url: `#/achievements`, text: `${a.name} ${a.condition} ${a.reward}` }));
     B.nodes.forEach(n => out.push({ type: "Благословение", title: n.name, sub: `${n.category} · ${n.cost} очк. · ${n.desc}`, url: `#/blessings`, text: `${n.name} ${n.desc} ${n.category}` }));
     D.npcs.forEach(n => out.push({ type: "NPC", title: n.name, sub: n.role, url: `#/npcs`, text: `${n.name} ${n.role} ${n.text}` }));
@@ -440,28 +480,35 @@
 
   /* ---------------------------------------------------------------- souvenirs */
   function souvenirCard(s) {
+    const note = souvNote(s);
     return `<a class="card hover tier-${s.tier.replace("+", "-")}" href="#/souvenir/${slug(s.id)}">
       <div class="row">${icon(s.icon)}<div style="min-width:0"><div style="font-weight:700">${esc(sName(s))}</div><div class="small muted">${TIER_RU[s.tier] || s.tier}${s.exclusive ? " · только этот герой" : ""}</div></div></div>
       <div class="desc" style="margin-top:8px;font-size:12px;max-height:62px;overflow:hidden">${truncate(sDesc(s), 145)}</div>
-      <div class="pill-row" style="margin-top:9px"><span class="badge gold">${s.main.length + s.flex.length} гер.</span><span class="badge">${s.augments.length} аугм.</span></div>
+      <div class="pill-row" style="margin-top:9px"><span class="badge gold">${s.main.length + s.flex.length} гер.</span><span class="badge">${s.augments.length} аугм.</span>${note.cons.length ? '<span class="badge red">⚠ подвох</span>' : ""}</div>
     </a>`;
   }
   function viewSouvenirs() {
     let list = D.souvenirs.filter(s => {
       if (state.souvHero && !s.main.includes(state.souvHero) && !s.flex.includes(state.souvHero)) return false;
+      if (state.souvTier === "risk" && !souvNote(s).cons.length) return false;
       if (state.souvTier === "exclusive" && !s.exclusive) return false;
       if (state.souvTier === "shared" && !(s.main.length && !s.exclusive)) return false;
       if (state.souvTier === "main" && !s.main.length) return false;
       if (state.souvTier === "flex" && !s.flex.length) return false;
       if (state.souvTier === "main+flex" && !(s.main.length && s.flex.length)) return false;
       if (state.souvTier === "unused" && s.tier !== "unused") return false;
-      if (state.souvSearch && !(`${s.name} ${s.nameRu || ""} ${s.desc} ${s.descRu || ""}`.toLowerCase().includes(state.souvSearch.toLowerCase()))) return false;
+      if (state.souvSearch) {
+        const n = souvNote(s);
+        const text = `${s.name} ${s.nameRu || ""} ${s.desc} ${s.descRu || ""} ${n.pros.join(" ")} ${n.cons.join(" ")} ${n.verdict}`.toLowerCase();
+        if (!text.includes(state.souvSearch.toLowerCase())) return false;
+      }
       return true;
     });
     return `
       <h1>Сувениры</h1>
       <p class="muted">${D.souvenirs.filter(s => s.tier !== "unused").length} сувениров в пулах героев. Основной пул — 16 штук, гибкий — 15–19. Из них <b>${D.souvenirs.filter(s => s.exclusive).length}</b> герой-эксклюзивных, <b>${D.souvenirs.filter(s => s.main.length && !s.exclusive).length}</b> общих основных и <b>${D.souvenirs.filter(s => s.flex.length).length}</b> встречаются в гибких пулах. Сувениры не занимают слот предмета и не имеют лимита; выбор длится ${D.mode.souvenirTimer} секунд.</p>
       <div class="note" style="margin:14px 0 0">Описания сувениров переведены на русский неофициально; в самой игре названия и тексты могут быть английскими. Названия-имена и термины по возможности оставлены узнаваемыми.</div>
+      <div class="note purple" style="margin-top:10px"><b>Плюсы и минусы.</b> У части сувениров есть скрытая цена: случайный рывок, штраф к скорости атаки, потеря маны или зависимость от добивания. Такие предметы помечены значком <span class="badge red">⚠ подвох</span>, а на их странице есть разбор. Это редакционные заметки, а не поля из vdata.</div>
       ${sectionHead("Как происходит выбор", "Три карты на выбор")}
       <div class="grid g3">
         <div class="card"><h3>1. Герой-эксклюзив</h3><p class="muted">Одна карта из <b>4–5 сувениров</b>, которые есть только у этого героя. Обычно именно они меняют его способность или ультимейт — например, Napalm Array у Gyrocopter.</p><span class="badge gold">Main pool · Hero-Exclusive</span></div>
@@ -473,7 +520,8 @@
       <div class="controls">
         <input type="text" id="souv-search" placeholder="Поиск сувенира…" value="${esc(state.souvSearch)}">
         <select id="souv-hero"><option value="">Все герои</option>${D.heroes.map(h => `<option value="${h.id}" ${state.souvHero === h.id ? "selected" : ""}>${esc(h.name)}</option>`).join("")}</select>
-        <select id="souv-tier"><option value="">Все пулы</option><option value="exclusive" ${state.souvTier === "exclusive" ? "selected" : ""}>Герой-эксклюзив</option><option value="shared" ${state.souvTier === "shared" ? "selected" : ""}>Общий основной пул</option><option value="main" ${state.souvTier === "main" ? "selected" : ""}>Есть в основном пуле</option><option value="flex" ${state.souvTier === "flex" ? "selected" : ""}>Есть в гибком пуле</option><option value="main+flex" ${state.souvTier === "main+flex" ? "selected" : ""}>Основной + гибкий</option><option value="unused" ${state.souvTier === "unused" ? "selected" : ""}>Не в пулах</option></select>
+        <select id="souv-tier"><option value="">Все пулы</option><option value="risk" ${state.souvTier === "risk" ? "selected" : ""}>⚠ С подвохом</option><option value="exclusive" ${state.souvTier === "exclusive" ? "selected" : ""}>Герой-эксклюзив</option><option value="shared" ${state.souvTier === "shared" ? "selected" : ""}>Общий основной пул</option><option value="main" ${state.souvTier === "main" ? "selected" : ""}>Есть в основном пуле</option><option value="flex" ${state.souvTier === "flex" ? "selected" : ""}>Есть в гибком пуле</option><option value="main+flex" ${state.souvTier === "main+flex" ? "selected" : ""}>Основной + гибкий</option><option value="unused" ${state.souvTier === "unused" ? "selected" : ""}>Не в пулах</option></select>
+        <button class="chip ${state.souvTier === "risk" ? "active" : ""}" data-riskfilter>⚠ С подвохом (${D.souvenirs.filter(s => souvNote(s).cons.length).length})</button>
       </div>
       <div class="grid g4">${list.map(souvenirCard).join("") || `<div class="empty">Ничего не найдено.</div>`}</div>
     `;
@@ -486,7 +534,7 @@
       <div class="hero-head card" style="padding:22px">
         ${icon(s.icon, "xl")}
         <div class="info">
-          <div class="pill-row"><span class="badge ${s.tier === "main" ? "gold" : s.tier === "flex" ? "purple" : "dim"}">${TIER_RU[s.tier] || s.tier}</span>${s.exclusive ? '<span class="badge green">Только для одного героя</span>' : ""}<span class="badge">${s.main.length} осн. · ${s.flex.length} гибк.</span></div>
+          <div class="pill-row"><span class="badge ${s.tier === "main" ? "gold" : s.tier === "flex" ? "purple" : "dim"}">${TIER_RU[s.tier] || s.tier}</span>${s.exclusive ? '<span class="badge green">Только для одного героя</span>' : ""}<span class="badge">${s.main.length} осн. · ${s.flex.length} гибк.</span>${souvNote(s).cons.length ? '<span class="badge red">⚠ есть подвох</span>' : ""}</div>
           <h1>${esc(sName(s))}</h1>
           <div class="small muted mono">${esc(s.id)}</div>
           <div class="pill-row" style="margin-top:10px">${paramBadges(s)}</div>
@@ -498,6 +546,7 @@
           ${s.augments.length ? `<div class="table-wrap"><table><thead><tr><th>Улучшение</th><th>Значения по уровням</th></tr></thead><tbody>${s.augments.map(a => `<tr><td>${esc(a.name)}</td><td>${Object.entries(a.stats).map(([k, v]) => `<span class="tag" style="margin:2px">${esc(k)}: <b class="gold">${esc(v)}</b></span>`).join(" ")}</td></tr>`).join("")}</tbody></table></div>` : '<div class="muted small">У этого сувенира нет отдельных аугментов.</div>'}
         </div>
       </div>
+      ${notesBlock(s)}
       ${sectionHead("Пулы героев", "Кому может выпасть")}
       <div class="grid g2">
         <div class="card"><h4>Основной пул</h4><div class="sr-hero">${s.main.map(heroChip).join("") || '<span class="muted">Нет</span>'}</div></div>
@@ -852,15 +901,345 @@
         <div id="calc-results">${calcResults()}</div>
       </div>`;
   }
+  /* ---------------------------------------------------------------- shop */
+  function shopCostOf(type, x) {
+    return type === "antique" ? Number(x.totalCost || 0) : Number(x.cost || 0);
+  }
+  function shopTargetPool(type, heroId, maxCost) {
+    const cap = maxCost == null ? Infinity : maxCost;
+    if (type === "souvenir") return D.souvenirs.filter(s => (s.main.includes(heroId) || s.flex.includes(heroId)) && Number(s.cost || 0) <= cap);
+    if (type === "antique") return D.antiques.filter(a => a.heroes.includes(heroId) && Number(a.totalCost || 0) <= cap);
+    return (H[heroId] ? H[heroId].items : []).filter(i => Number(i.cost || 0) <= cap);
+  }
+  function shopPick() {
+    const c = state.shop;
+    const hero = H[c.hero] || D.heroes[0];
+    const round = D.mode.rounds.find(r => r.n === Number(c.round)) || D.mode.rounds[0];
+    const maxCost = Number(round.shopMax) || 0;
+    const all = shopTargetPool(c.targetType, hero.id, Infinity);
+    let target = all.find(x => x.id === c.target) || all[0] || null;
+    if (target) c.target = target.id;
+    const pool = maxCost > 0 ? all.filter(x => shopCostOf(c.targetType, x) <= maxCost) : [];
+    return {
+      c, hero, round, maxCost, all, pool, target,
+      slots: D.mode.shopSlots,
+      available: !!(target && pool.some(x => x.id === target.id))
+    };
+  }
+  function shopRerollCost(k, discount) {
+    const m = D.mode, n = Math.max(0, k - 1);
+    const base = m.rerollStart + m.rerollStep * n + m.rerollQuadratic * n * n;
+    return Math.max(0, Math.ceil(base * (1 - (Number(discount) || 0) / 100)));
+  }
+  function shopEarliestRound(type, target) {
+    const cost = shopCostOf(type, target);
+    const r = D.mode.rounds.find(x => Number(x.shopMax || 0) >= cost && Number(x.shopMax || 0) > 0);
+    return r ? r.n : null;
+  }
+  function shopResults() {
+    const { c, hero, round, maxCost, all, pool, target, slots, available } = shopPick();
+    if (!target) return `<div class="empty">Для выбранного героя нет целей этого типа.</div>`;
+    const P = pool.length;
+    const locked = Math.max(0, Math.min(slots - 1, Number(c.locked) || 0));
+    const n = Math.max(0, Math.min(50, Number(c.rerolls) || 0));
+    const free = Math.max(0, Math.min(n, Number(c.free) || 0));
+    const disc = Math.max(0, Math.min(90, Number(c.discount) || 0));
+    const drawsPer = Math.max(0, slots - locked);
+    const pOne = P > 0 ? 1 / P : 0;
+    const chance = k => (available && P > 0) ? 1 - Math.pow(1 - pOne, slots + Math.max(0, k) * drawsPer) : 0;
+    const costAt = k => k <= free ? 0 : shopRerollCost(k - free, disc);
+    let expected = 0, notSeen = 1 - chance(0);
+    for (let k = 1; k <= 50; k++) {
+      expected += notSeen * costAt(k);
+      notSeen *= Math.pow(1 - pOne, drawsPer);
+    }
+    let cum = 0;
+    const rows = [];
+    for (let k = 0; k <= Math.max(10, n); k++) {
+      const cost = k === 0 ? 0 : costAt(k);
+      cum += cost;
+      rows.push({ k, cost, cum, chance: chance(k) });
+    }
+    const need = pct => { for (let k = 0; k <= 100; k++) if (chance(k) * 100 >= pct) return k; return null; };
+    const targetCost = shopCostOf(c.targetType, target);
+    const earliest = shopEarliestRound(c.targetType, target);
+    const typeName = c.targetType === "antique" ? "реликвия" : "предмет";
+    const p0 = chance(0) * 100, pn = chance(n) * 100;
+    const fmtPct = x => x >= 99.95 ? "100%" : x.toFixed(1) + "%";
+    const poolCosts = {};
+    pool.forEach(x => { const k = shopCostOf(c.targetType, x); poolCosts[k] = (poolCosts[k] || 0) + 1; });
+    return `
+      <div class="panel">
+        <div class="split"><div class="row">${icon(target.icon || "")}<div><div style="font-weight:700">${esc(target.name)}</div><div class="small muted">${typeName} · ${num(targetCost)} золота · ${esc(hero.name)}</div></div></div><span class="badge ${available ? "green" : "red"}">${available ? "доступен" : "ещё не продаётся"}</span></div>
+      </div>
+      ${c.targetType === "antique" ? `<div class="note red" style="margin-top:12px"><b>Осторожно с готовыми реликвиями.</b> В <span class="mono">dark_carnival_game_mode.vdata</span> стоит <span class="mono">m_nShopMaxRelicOffers = 0</span> и вес антиквариата <span class="mono">×0.1</span>. Похоже, готовые реликвии либо не продаются в обычных слотах, либо продаются намного реже предметов. Расчёт ниже — верхняя оценка при равномерном пуле.</div>` : ""}
+      ${!available ? `<div class="note red" style="margin-top:12px"><b>На этом раунде цели нет.</b> ${maxCost > 0 ? `Лавка продаёт предметы не дороже ${num(maxCost)} золота, а ${esc(target.name)} стоит ${num(targetCost)}.` : "В этом раунде магазина нет."} ${earliest ? `Цель появляется с раунда <b>${earliest}</b>.` : ""}</div>` : ""}
+      <div class="grid g2" style="margin-top:12px">
+        <div class="stat"><b>${P}</b><span>целей в пуле на этом раунде</span></div>
+        <div class="stat"><b>${fmtPct(p0)}</b><span>шанс увидеть в одном магазине</span></div>
+        <div class="stat"><b>${fmtPct(pn)}</b><span>шанс за ${n} реролл(ов)</span></div>
+        <div class="stat"><b>${available ? num(Math.round(expected)) : "—"}</b><span>среднее золото до первого попадания</span></div>
+      </div>
+      <div class="pill-row" style="margin-top:12px">
+        ${Object.entries(poolCosts).sort((a,b) => Number(a[0]) - Number(b[0])).map(([k,v]) => `<span class="badge">${num(k)}g: ${v}</span>`).join("")}
+      </div>
+      <div class="table-wrap" style="margin-top:14px"><table><thead><tr><th>Реролл</th><th>Цена</th><th>Всего золота</th><th>Шанс после</th></tr></thead><tbody>
+        ${rows.map(r => `<tr class="${r.k === n ? "shop-current" : ""}"><td>${r.k === 0 ? "стартовый магазин" : r.k + (r.k <= free ? " · бесплатный" : "")}</td><td class="gold">${r.cost ? num(r.cost) : "0"}</td><td>${num(r.cum)}</td><td>${fmtPct(r.chance * 100)}</td></tr>`).join("")}
+      </tbody></table></div>
+      <div class="panel" style="margin-top:14px">
+        <div class="small muted">Сколько рероллов нужно для шанса</div>
+        <div class="pill-row" style="margin-top:8px">
+          ${[50, 75, 90, 99].map(p => `<span class="badge gold">${p}% → ${need(p) == null ? ">100" : need(p)}</span>`).join("")}
+        </div>
+      </div>
+      <div class="small dim" style="margin-top:12px">
+        Модель: каждый слот магазина выбирается равномерно из пула выбранного типа; заблокированные слоты не рероллятся; бесплатные рероллы не повышают цену. Формула цены: ${D.mode.rerollStart} + ${D.mode.rerollStep}×(k−1) + ${D.mode.rerollQuadratic}×(k−1)², со скидкой ${disc}%. В vdata есть дополнительные веса (антиквариат ×0.1, недоступное по золоту ×0.04, уже виденное ×0.5), но без точного алгоритма и золота игрока они здесь не применяются — это оценка, а не гарантия.
+      </div>`;
+  }
+  function shopCalcUI() {
+    const { c, hero, round, all, target, maxCost } = shopPick();
+    const type = c.targetType === "antique" ? "antique" : "item";
+    return `
+      <div class="grid g2" style="align-items:start">
+        <div class="card">
+          <h3>Параметры</h3>
+          <div class="calc-field wide"><label>Герой</label><select id="shop-hero">${D.heroes.map(h => `<option value="${h.id}" ${h.id === hero.id ? "selected" : ""}>${esc(h.name)}</option>`).join("")}</select></div>
+          <div class="calc-field wide"><label>Раунд</label><select id="shop-round">${D.mode.rounds.map(r => `<option value="${r.n}" ${r.n === round.n ? "selected" : ""}>${esc(r.name)}${r.shopMax ? ` · ${num(r.shopMax)}g` : " · без лавки"}</option>`).join("")}</select></div>
+          <div class="calc-field wide"><label>Что ищем</label><select id="shop-type"><option value="item" ${type === "item" ? "selected" : ""}>Обычный предмет</option><option value="antique" ${type === "antique" ? "selected" : ""}>Готовая реликвия</option></select></div>
+          <div class="calc-field wide"><label>Цель</label><select id="shop-target">${all.map(x => { const cost = shopCostOf(type, x); const ok = maxCost > 0 && cost <= maxCost; return `<option value="${esc(x.id)}" ${x.id === (target && target.id) ? "selected" : ""}>${esc(x.name)} · ${num(cost)}g${ok ? "" : " · позже"}</option>`; }).join("")}</select></div>
+          <div class="calc-field"><label>Рероллов</label><input type="number" id="shop-rerolls" min="0" max="50" value="${esc(c.rerolls)}"></div>
+          <div class="calc-field"><label>Залочено слотов</label><input type="number" id="shop-locked" min="0" max="${Math.max(0, D.mode.shopSlots - 1)}" value="${esc(c.locked)}"></div>
+          <div class="calc-field"><label>Бесплатных рероллов</label><input type="number" id="shop-free" min="0" max="6" value="${esc(c.free)}"></div>
+          <div class="calc-field"><label>Скидка на реролл, %</label><input type="number" id="shop-discount" min="0" max="90" value="${esc(c.discount)}"></div>
+          <div class="pill-row" style="margin-top:12px">
+            <button class="chip" data-shopfree="2">Shopkeeper's Favor: 2</button>
+            <button class="chip" data-shopfree="1">Благословение: 1</button>
+            <button class="chip" data-shopfree="0">Сбросить</button>
+          </div>
+          <div class="small dim" style="margin-top:12px">Слотов в магазине: ${D.mode.shopSlots}. Цена первого реролла — ${D.mode.rerollStart}, каждый следующий дороже на ${D.mode.rerollStep} + квадратичный рост ${D.mode.rerollQuadratic}.</div>
+        </div>
+        <div id="shop-results">${shopResults()}</div>
+      </div>`;
+  }
+  function viewSouvenirOdds() {
+    const hero = H[state.shop.hero] || D.heroes[0];
+    const exclusive = D.souvenirs.filter(s => s.main.includes(hero.id) && s.exclusive);
+    const sharedMain = D.souvenirs.filter(s => s.main.includes(hero.id) && !s.exclusive);
+    const flex = D.souvenirs.filter(s => s.flex.includes(hero.id));
+    const pool = [...new Map([...exclusive, ...sharedMain, ...flex].map(s => [s.id, s])).values()];
+    let target = pool.find(s => s.id === state.shop.souvenirTarget) || pool[0];
+    if (target) state.shop.souvenirTarget = target.id;
+    if (!target) return `<div class="empty">У этого героя нет сувениров.</div>`;
+    const buckets = [
+      { key: "exclusive", label: "Герой-эксклюзив", list: exclusive },
+      { key: "shared", label: "Общий основной", list: sharedMain },
+      { key: "flex", label: "Гибкий пул", list: flex }
+    ];
+    const hits = buckets.filter(b => b.list.some(s => s.id === target.id));
+    const pDoor = 1 - hits.reduce((acc, b) => acc * (1 - 1 / Math.max(1, b.list.length)), 1);
+    const ltoW = (D.mode.shopWeights && D.mode.shopWeights.ltoTypeWeights) || { Item: 65, Souvenir: 15, AugmentTool: 5, Shard: 15 };
+    const ltoSum = Object.values(ltoW).reduce((a, b) => a + Number(b || 0), 0) || 100;
+    const pLtoType = Number(ltoW.Souvenir || 0) / ltoSum;
+    const pLto = pLtoType * (1 / Math.max(1, pool.length));
+    const pCrumpy = (1 / 3) * (1 / Math.max(1, pool.length));
+    const pShops = n => 1 - Math.pow(1 - pLto, n);
+    const fmt = x => x >= 0.9995 ? "100%" : (x * 100).toFixed(2) + "%";
+    return `
+      <div class="grid g2" style="align-items:start">
+        <div class="card">
+          <h3>Параметры</h3>
+          <div class="calc-field wide"><label>Герой</label><select id="shop-hero">${D.heroes.map(h => `<option value="${h.id}" ${h.id === hero.id ? "selected" : ""}>${esc(h.name)}</option>`).join("")}</select></div>
+          <div class="calc-field wide"><label>Цель</label><select id="souv-odds-target">${pool.map(s => `<option value="${esc(s.id)}" ${s.id === target.id ? "selected" : ""}>${esc(sName(s))}${s.exclusive ? " · эксклюзив" : ""}</option>`).join("")}</select></div>
+          <div class="small dim" style="margin-top:12px">Сувениры не продаются в обычных слотах магазина. Их источники — Door Prize, LTO-слот и Crumpy после боссов. Рероллы магазина на них не влияют.</div>
+        </div>
+        <div>
+          <div class="panel">
+            <div class="split"><div class="row">${icon(target.icon)}<div><div style="font-weight:700">${esc(sName(target))}</div><div class="small muted">${esc(TIER_RU[target.tier] || target.tier)}</div></div></div><span class="badge green">${pool.length} сувениров</span></div>
+          </div>
+          <div class="grid g2" style="margin-top:12px">
+            <div class="stat"><b>${exclusive.length}</b><span>герой-эксклюзивов</span></div>
+            <div class="stat"><b>${sharedMain.length}</b><span>общих main</span></div>
+            <div class="stat"><b>${flex.length}</b><span>в гибком пуле</span></div>
+            <div class="stat"><b>${fmt(pDoor)}</b><span>шанс в Door Prize</span></div>
+          </div>
+          <div class="table-wrap" style="margin-top:14px"><table><thead><tr><th>Источник</th><th>Шанс</th><th>Что это</th></tr></thead><tbody>
+            <tr><td><b>Door Prize</b></td><td class="gold">${fmt(pDoor)}</td><td class="small">Одна карта из каждой корзины: эксклюзивы — ${exclusive.length}, общие main — ${sharedMain.length}, flex — ${flex.length}. Цель в: ${hits.map(b => b.label).join(", ") || "—"}.</td></tr>
+            <tr><td><b>LTO в магазине</b></td><td class="gold">${fmt(pLto)}</td><td class="small">${(pLtoType * 100).toFixed(0)}% тип «сувенир» по карте весов (${Object.entries(ltoW).map(([k, v]) => `${k} ${v}`).join(" / ")}) × 1/${pool.length}. В vdata есть и поле 40% — точный приоритет не раскрыт.</td></tr>
+            <tr><td><b>Crumpy после босса</b></td><td class="gold">${fmt(pCrumpy)}</td><td class="small">1 из 3 вариантов (сувенир / аугмент / обмен) × 1/${pool.length}.</td></tr>
+            <tr><td><b>LTO за 5 магазинов</b></td><td class="gold">${fmt(pShops(5))}</td><td class="small">Если LTO обновляется каждый магазин.</td></tr>
+            <tr><td><b>LTO за 10 магазинов</b></td><td class="gold">${fmt(pShops(10))}</td><td class="small">Верхняя оценка при тех же допущениях.</td></tr>
+          </tbody></table></div>
+          <div class="note" style="margin-top:12px"><b>Важно.</b> Door Prize даёт три карты: одну из герой-эксклюзивов, одну из общих main и одну из flex. Если цель есть в нескольких корзинах, шансы складываются. Точная процедура выбора карт в клиенте не раскрыта, поэтому это оценка.</div>
+        </div>
+      </div>`;
+  }
+  function viewShop() {
+    const view = state.shop.shopView || "shop";
+    return `
+      <div class="chips" style="margin:16px 0">
+        <button class="chip ${view === "shop" ? "active" : ""}" data-shopview="shop">Предметы и рероллы</button>
+        <button class="chip ${view === "souvenir" ? "active" : ""}" data-shopview="souvenir">Сувениры (Door Prize)</button>
+      </div>
+      <p class="muted" style="margin-bottom:14px">Обычные слоты магазина крутятся за золото и рероллы. Сувениры приходят из отдельного выбора — Door Prize, LTO и Crumpy; на них рероллы не действуют.</p>
+      ${view === "souvenir" ? viewSouvenirOdds() : shopCalcUI()}`;
+  }
+
+  /* ---------------------------------------------------------------- synergy */
+  const STAT_FAMILIES = [
+    { id: "levels", label: "Доп. уровни", re: /additional_levels|bonus_levels/i },
+    { id: "cooldown", label: "Перезарядка", re: /cooldown|restore_time/i },
+    { id: "mana_cost", label: "Стоимость маны", re: /manacost|mana_cost|AbilityManaCost/i },
+    { id: "mana_regen", label: "Реген маны", re: /mana_regen/i },
+    { id: "health_regen", label: "Реген здоровья", re: /health_regen|hp_regen/i },
+    { id: "mana", label: "Мана", re: /max_mana|bonus_mana$|^mana$/i },
+    { id: "health", label: "Здоровье", re: /health|max_hp|bonus_hp/i },
+    { id: "damage", label: "Урон", re: /damage|dmg/i },
+    { id: "attack_speed", label: "Скорость атаки", re: /attack_speed/i },
+    { id: "move_speed", label: "Скорость передвижения", re: /move_?speed|movespeed/i },
+    { id: "attack_range", label: "Дальность атаки", re: /attack_range|range_bonus/i },
+    { id: "cast_range", label: "Дальность каста", re: /cast_range|castrange/i },
+    { id: "radius", label: "Радиус / AoE", re: /radius|aoe|area/i },
+    { id: "duration", label: "Длительность", re: /duration/i },
+    { id: "armor", label: "Броня", re: /armor/i },
+    { id: "evasion", label: "Уклонение", re: /evasion/i },
+    { id: "crit", label: "Крит", re: /crit/i },
+    { id: "lifesteal", label: "Вампиризм", re: /lifesteal/i },
+    { id: "spell_amp", label: "Маг. усиление", re: /spell_amp|spell_amplification|spell_damage/i },
+    { id: "status_resist", label: "Сопр. статусам", re: /status_resist/i },
+    { id: "stats", label: "Атрибуты", re: /strength|agility|intellect|all_stats|primary_stat/i },
+    { id: "charges", label: "Заряды", re: /charge/i }
+  ];
+  function statFamily(key) {
+    for (const f of STAT_FAMILIES) if (f.re.test(key)) return f;
+    return { id: "other:" + key, label: statLabel(key) };
+  }
+  function addFamily(map, key, value) {
+    const fam = statFamily(key);
+    if (!map.has(fam.id)) map.set(fam.id, { label: fam.label, entries: [] });
+    const arr = map.get(fam.id).entries;
+    if (!arr.some(e => e.key === key && e.value === String(value))) arr.push({ key, value: String(value) });
+  }
+  function itemFamilies(item, kind) {
+    const map = new Map();
+    Object.entries(item.values || {}).forEach(([k, v]) => addFamily(map, k, v));
+    if (kind === "souvenir") (item.augments || []).forEach(g => Object.entries(g.stats || {}).forEach(([k, v]) => addFamily(map, k, v)));
+    return map;
+  }
+  function familyValues(entries, max) {
+    return entries.slice(0, max || 3).map(e => `${statLabel(e.key)}: ${e.value}`).join(" · ");
+  }
+  function synHeroItems(hero) {
+    return [
+      ...D.souvenirs.filter(s => s.main.includes(hero.id) || s.flex.includes(hero.id)).map(s => ({ kind: "souvenir", type: "Сувенир", id: s.id, name: sName(s), icon: s.icon, item: s })),
+      ...D.antiques.filter(a => a.heroes.includes(hero.id)).map(a => ({ kind: "antique", type: "Реликвия", id: a.id, name: a.name, icon: a.icon, item: a }))
+    ];
+  }
+  function relicOption(c) {
+    const ant = A[c.id];
+    const src = ant ? ant.icon : (D.icons[c.id] ? "assets/items/" + D.icons[c.id] : "");
+    const sub = ant && ant.alternatives.length ? `<div class="syn-sub">${ant.alternatives.map(g => g.map(x => x.name).join(" / ")).join(" + ")}</div>` : "";
+    return `<div class="syn-opt ${ant ? "antique" : ""}">${icon(src, "sm")}<div style="min-width:0"><div class="nm">${esc(c.name)}</div><div class="pr">${num(c.cost)}g</div>${sub}</div></div>`;
+  }
+  function relicCard(a) {
+    const focus = state.syn.focus === a.id;
+    const dim = state.syn.focus && !focus;
+    const groups = a.alternatives.map(grp => `<div class="syn-group"><span class="syn-or">${a.alternatives.length > 1 ? "или" : "нужно"}</span><div class="syn-opts">${grp.map(relicOption).join("")}</div></div>`).join("");
+    return `<div class="card syn-card ${focus ? "focus" : ""} ${dim ? "dim" : ""}">
+      <button class="syn-final" data-synrelic="${esc(a.id)}">
+        ${icon(a.icon)}
+        <div style="min-width:0"><div class="nm">${esc(a.name)}</div><div class="ds">${CAT_RU[a.category] || a.category} · ${num(a.totalCost)}g${a.achievement ? " · достижение" : ""}</div></div>
+        <span class="badge ${focus ? "gold" : "dim"}">${focus ? "фокус" : "показать"}</span>
+      </button>
+      <div class="syn-recipe">${groups}</div>
+    </div>`;
+  }
+  function synRelics(hero) {
+    let finals = D.antiques.filter(a => a.category === "final" && a.heroes.includes(hero.id));
+    if (!finals.length) finals = D.antiques.filter(a => a.category === "final");
+    finals = finals.slice().sort((a, b) => a.totalCost - b.totalCost || a.name.localeCompare(b.name));
+    const usage = new Map();
+    finals.forEach(f => f.alternatives.flat().forEach(c => {
+      if (!usage.has(c.id)) usage.set(c.id, { name: c.name, cost: c.cost, icon: A[c.id] ? A[c.id].icon : (D.icons[c.id] ? "assets/items/" + D.icons[c.id] : ""), finals: [] });
+      const u = usage.get(c.id);
+      if (!u.finals.includes(f.name)) u.finals.push(f.name);
+    }));
+    const shared = [...usage.values()].filter(u => u.finals.length >= 2).sort((a, b) => b.finals.length - a.finals.length || a.name.localeCompare(b.name));
+    return `
+      <div class="grid g2" style="align-items:start">
+        <div class="card"><h3>Как читать</h3><p class="muted">Слева — финальная реликвия, ниже — компоненты. «Или» означает выбор одного из вариантов; «+» между группами — нужны все группы. Мелким текстом под компонентом показаны предметы, из которых он сам крафтится.</p><div class="small dim">Финалов у героя: ${finals.length}. Рецепты взяты из <span class="mono">npc_items_custom.txt</span> и <span class="mono">npc_items_relics.txt</span>.</div></div>
+        <div class="card"><h3>Общие компоненты</h3><p class="muted">Предметы, которые нужны сразу нескольким финальным реликвиям героя. Их стоит покупать заранее — они не пропадут.</p><div class="syn-shared">${shared.length ? shared.map(u => `<div class="syn-shared-row">${icon(u.icon, "sm")}<div class="grow"><div class="nm">${esc(u.name)} <span class="badge gold">×${u.finals.length}</span></div><div class="ds">${u.finals.map(esc).join(" · ")}</div></div><span class="cost">${num(u.cost)}g</span></div>`).join("") : '<div class="small dim">Общих компонентов нет.</div>'}</div></div>
+      </div>
+      <div class="syn-grid" style="margin-top:14px">${finals.map(relicCard).join("")}</div>`;
+  }
+  function synStats(hero) {
+    const items = synHeroItems(hero);
+    const groups = new Map();
+    items.forEach(it => {
+      itemFamilies(it.item, it.kind).forEach((fam, id) => {
+        if (!groups.has(id)) groups.set(id, { label: fam.label, items: [] });
+        groups.get(id).items.push({ ...it, entries: fam.entries });
+      });
+    });
+    const rows = [...groups.entries()].filter(([, g]) => g.items.length >= 2).sort((a, b) => b[1].items.length - a[1].items.length || a[1].label.localeCompare(b[1].label));
+    return `
+      <div class="note" style="margin-bottom:14px"><b>Что это.</b> Пересечения по семействам статов между сувенирами и реликвиями героя. Например, если и сувенир, и реликвия дают скорость атаки, они попадут в одну группу. Это карта «что проверить», а не гарантия, что бонусы складываются: часть ключей — разные параметры.</div>
+      <div class="grid g2">${rows.map(([id, g]) => `<div class="card fam-card"><div class="split"><h3>${esc(g.label)}</h3><span class="badge gold">${g.items.length} источников</span></div><div class="list">${g.items.slice(0, 10).map(it => `<div class="list-row">${icon(it.icon, "sm")}<div class="grow"><div class="nm">${esc(it.name)} <span class="badge dim">${it.type}</span></div><div class="ds">${esc(familyValues(it.entries, 3))}</div></div></div>`).join("")}</div>${g.items.length > 10 ? `<div class="small dim" style="margin-top:6px">и ещё ${g.items.length - 10}</div>` : ""}</div>`).join("") || '<div class="empty">Пересечений не найдено.</div>'}</div>`;
+  }
+  function synAbilities(hero) {
+    const augs = D.abilityAugments[hero.id] || [];
+    const byAbility = {};
+    augs.forEach(a => {
+      const key = a.abilityName;
+      if (!byAbility[key]) byAbility[key] = { name: key, id: a.abilityId, fams: new Map(), stats: [] };
+      const g = byAbility[key];
+      a.stats.forEach(st => {
+        addFamily(g.fams, st.key, st.value);
+        if (!g.stats.some(x => x.key === st.key && x.value === st.value)) g.stats.push({ key: st.key, value: st.value });
+      });
+    });
+    const souvenirs = D.souvenirs.filter(s => s.main.includes(hero.id) || s.flex.includes(hero.id));
+    const souvFams = souvenirs.map(s => ({ s, fams: itemFamilies(s, "souvenir") }));
+    const list = Object.values(byAbility).map(g => {
+      const famIds = new Set(g.fams.keys());
+      const matches = souvFams.map(x => ({
+        s: x.s,
+        shared: [...x.fams.keys()].filter(id => famIds.has(id)).map(id => x.fams.get(id).label)
+      })).filter(x => x.shared.length).sort((a, b) => b.shared.length - a.shared.length || a.s.name.localeCompare(b.s.name));
+      return { ...g, matches };
+    }).sort((a, b) => b.matches.length - a.matches.length || a.name.localeCompare(b.name));
+    return `
+      <div class="note" style="margin-bottom:14px"><b>Что это.</b> Для каждой способности собраны статы, которые могут менять её аугменты, и сувениры героя, которые трогают те же семейства статов. Совпадение — повод проверить связку в игре, а не доказанный множитель.</div>
+      <div class="grid g2">${list.map(g => `<div class="card"><div class="split"><h3>${esc(g.name)}</h3><span class="badge ${g.matches.length ? "green" : "dim"}">${g.matches.length} сувениров</span></div><div class="pill-row" style="margin:4px 0 8px">${[...new Set([...g.fams.values()].map(f => f.label))].map(l => `<span class="tag">${esc(l)}</span>`).join("")}</div><div class="small muted">Аугменты: ${esc(g.stats.map(s => statLabel(s.key)).filter((x, i, arr) => arr.indexOf(x) === i).join(" · "))}</div>${g.matches.length ? `<div class="list" style="margin-top:8px">${g.matches.slice(0, 8).map(m => `<a class="list-row" href="#/souvenir/${slug(m.s.id)}">${icon(m.s.icon, "sm")}<div class="grow"><div class="nm">${esc(sName(m.s))}</div><div class="ds">${esc(m.shared.join(" · "))}</div></div></a>`).join("")}</div>` : '<div class="small dim" style="margin-top:8px">Сувениров с пересечением нет.</div>'}</div>`).join("") || '<div class="empty">Для этого героя нет аугментов способностей.</div>'}</div>`;
+  }
+  function viewSyn() {
+    const hero = H[state.syn.hero] || D.heroes[0];
+    const mode = state.syn.mode || "relics";
+    return `
+      <h1>Синергии</h1>
+      <p class="muted">Инструмент для уже играющих: рецепты реликвий, пересечения статов и связки сувениров со способностями. Выберите героя и режим.</p>
+      <div class="chips" style="margin:16px 0">
+        <button class="chip ${mode === "relics" ? "active" : ""}" data-synmode="relics">Древо реликвий</button>
+        <button class="chip ${mode === "stats" ? "active" : ""}" data-synmode="stats">Пересечения статов</button>
+        <button class="chip ${mode === "abilities" ? "active" : ""}" data-synmode="abilities">Способности и сувениры</button>
+      </div>
+      <div class="controls">
+        <select id="syn-hero">${D.heroes.map(h => `<option value="${h.id}" ${h.id === hero.id ? "selected" : ""}>${esc(h.name)}</option>`).join("")}</select>
+        <span class="badge gold">${esc(hero.name)}</span>
+      </div>
+      ${mode === "stats" ? synStats(hero) : mode === "abilities" ? synAbilities(hero) : synRelics(hero)}`;
+  }
+
   function viewTools() {
     return `
       <h1>Инструменты</h1>
-      <p class="muted">Трекер коллекции и калькулятор шестерёнок. Всё считается локально в браузере.</p>
+      <p class="muted">Трекер коллекции, калькулятор шестерёнок, шансы магазина и карта синергий. Всё считается локально в браузере.</p>
       <div class="chips" style="margin:16px 0">
         <button class="chip ${state.toolsTab === "collection" ? "active" : ""}" data-toolstab="collection">Коллекция</button>
         <button class="chip ${state.toolsTab === "calc" ? "active" : ""}" data-toolstab="calc">Калькулятор Cogs</button>
+        <button class="chip ${state.toolsTab === "shop" ? "active" : ""}" data-toolstab="shop">Магазин и рероллы</button>
+        <button class="chip ${state.toolsTab === "synergy" ? "active" : ""}" data-toolstab="synergy">Синергии</button>
       </div>
-      ${state.toolsTab === "calc" ? viewCalc() : viewTracker()}
+      ${state.toolsTab === "calc" ? viewCalc() : state.toolsTab === "shop" ? viewShop() : state.toolsTab === "synergy" ? viewSyn() : viewTracker()}
     `;
   }
 
@@ -961,6 +1340,8 @@
     if (v === "souvenirs") {
       const bind = (id, key) => { const el = $(id); if (el) el.oninput = el.onchange = e => { state[key] = e.target.value; route({keepScroll:true}); }; };
       bind("#souv-search", "souvSearch"); bind("#souv-hero", "souvHero"); bind("#souv-tier", "souvTier");
+      const risk = $("[data-riskfilter]");
+      if (risk) risk.onclick = () => { state.souvTier = state.souvTier === "risk" ? "" : "risk"; route({ keepScroll: true }); };
     }
     if (v === "augments") {
       const sel = $("#aug-hero"); if (sel) sel.onchange = e => { state.augHero = e.target.value; route({keepScroll:true}); };
@@ -1012,6 +1393,59 @@
       bindCalc("#calc-party", "party");
       bindCalc("#calc-stars", "stars");
       bindCalc("#calc-firstclear", "firstClear", "checked");
+      const bindShopSelect = (id, key, resetTarget) => {
+        const el = $(id);
+        if (!el) return;
+        el.onchange = () => {
+          state.shop[key] = el.value;
+          if (resetTarget) state.shop.target = "";
+          route({ keepScroll: true });
+        };
+      };
+      bindShopSelect("#shop-hero", "hero", true);
+      bindShopSelect("#shop-type", "targetType", true);
+      bindShopSelect("#shop-round", "round", false);
+      bindShopSelect("#shop-target", "target", false);
+      const bindShopNum = (id, key) => {
+        const el = $(id);
+        if (!el) return;
+        el.oninput = () => {
+          state.shop[key] = el.value;
+          const box = $("#shop-results"); if (box) box.innerHTML = shopResults();
+        };
+      };
+      bindShopNum("#shop-rerolls", "rerolls");
+      bindShopNum("#shop-locked", "locked");
+      bindShopNum("#shop-free", "free");
+      bindShopNum("#shop-discount", "discount");
+      $$("[data-shopfree]").forEach(el => el.onclick = () => {
+        state.shop.free = el.dataset.shopfree;
+        route({ keepScroll: true });
+      });
+      $$("[data-shopview]").forEach(el => el.onclick = () => {
+        state.shop.shopView = el.dataset.shopview;
+        route({ keepScroll: true });
+      });
+      const souvOddsTarget = $("#souv-odds-target");
+      if (souvOddsTarget) souvOddsTarget.onchange = () => {
+        state.shop.souvenirTarget = souvOddsTarget.value;
+        route({ keepScroll: true });
+      };
+      $$("[data-synmode]").forEach(el => el.onclick = () => {
+        state.syn.mode = el.dataset.synmode;
+        state.syn.focus = "";
+        route({ keepScroll: true });
+      });
+      const synHero = $("#syn-hero");
+      if (synHero) synHero.onchange = () => {
+        state.syn.hero = synHero.value;
+        state.syn.focus = "";
+        route({ keepScroll: true });
+      };
+      $$("[data-synrelic]").forEach(el => el.onclick = () => {
+        state.syn.focus = state.syn.focus === el.dataset.synrelic ? "" : el.dataset.synrelic;
+        route({ keepScroll: true });
+      });
     }
   }
 
