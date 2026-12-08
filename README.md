@@ -88,4 +88,4 @@ python make_datajs.py
 - `dota_addons/dark_carnival/scripts/npc/npc_items_souvenir_affixes.txt`
 - локализация `dark_carnival_game_mode_*.txt`, `abilities_*.txt`, `dota_*.txt`
 
-Данные извлечены из build **7011** (патч **7.42a**). Названия и изображения принадлежат Valve.
+Данные извлечены из build **7014** (патч **7.42a**). Названия и изображения принадлежат Valve.

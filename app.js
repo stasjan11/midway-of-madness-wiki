@@ -12,6 +12,7 @@
   const $$ = (s, el) => Array.from((el || document).querySelectorAll(s));
   const esc = s => String(s == null ? "" : s).replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
   const num = n => Number(n || 0).toLocaleString("ru-RU");
+  const cogsFmt = x => Number.isInteger(x) ? num(x) : x.toFixed(1).replace(".", ",");
   const slug = s => encodeURIComponent(s);
   const state = {
     view: "overview", id: null,
@@ -614,6 +615,23 @@
       <div class="table-wrap"><table><thead><tr><th>#</th><th>Раунд</th><th>Комнаты</th><th>XP</th><th>Золото</th><th>Курица</th><th>Лавка до</th><th>Примечание</th></tr></thead><tbody>
         ${m.rounds.map(r => `<tr><td>${r.n}</td><td><b>${esc(r.name)}</b></td><td>${r.encounters.map(esc).join("<br>")}</td><td>${num(r.xp)}</td><td>${num(r.gold)}</td><td class="gold">${r.chickenGold ? num(r.chickenGold) : "—"}</td><td>${r.shopMax ? num(r.shopMax) : "—"}</td><td>${r.boss ? '<span class="badge red">Босс становится элитой</span>' : r.noRewards ? '<span class="badge dim">Без награды за бой</span>' : ""}</td></tr>`).join("")}
       </tbody></table></div>
+
+      ${sectionHead("Шестерёнки за прохождение", "Cogs — постоянная валюта, не путать с билетами")}
+      <div class="grid g4">
+        <div class="stat"><b>+${m.ticketsFirstForm}</b><span>за каждую форму Кольяччи</span></div>
+        <div class="stat"><b>+${m.ticketsAscensionBonusPct}%</b><span>за уровень сложности выше Клоуна</span></div>
+        <div class="stat"><b>+${m.ticketsPerStar}</b><span>за каждую звезду раунда</span></div>
+        <div class="stat"><b>+${m.ticketsAscensionUnlock}</b><span>за первое прохождение сложности</span></div>
+      </div>
+      <div class="table-wrap" style="margin-top:14px"><table><thead><tr><th>Сложность</th><th>Победа (2 формы)</th><th>Повтор: 0–45★</th><th>Первый клир: 0–45★</th></tr></thead><tbody>
+        ${m.difficulties.map(d => {
+          const victory = (m.ticketsFirstForm + m.ticketsSecondForm) * (1 + (d.level - 1) * m.ticketsAscensionBonusPct / 100);
+          return `<tr><td><b>${esc(d.name)}</b></td><td class="gold">${cogsFmt(victory)}</td><td>${cogsFmt(victory)}–${cogsFmt(victory + 45)}</td><td class="gold">${cogsFmt(victory + m.ticketsAscensionUnlock)}–${cogsFmt(victory + m.ticketsAscensionUnlock + 45)}</td></tr>`;
+        }).join("")}
+      </tbody></table></div>
+      <div class="small dim" style="margin-top:6px">Дробные значения — точный расчёт по формуле; в клиенте итог может округляться.</div>
+      <div class="note" style="margin-top:12px"><b>Как считается:</b> победа над Кольяччи — <b>${m.ticketsFirstForm}</b> шестерёнок за первую форму и ещё <b>${m.ticketsSecondForm}</b> за Encore. К этой награде применяется <b>+${m.ticketsAscensionBonusPct}% за каждый уровень сложности выше Клоуна</b>. Плюс <b>+${m.ticketsPerStar}</b> за каждую звезду (15 раундов × 3 = максимум <b>45</b>). Плюс <b>+${m.ticketsAscensionUnlock}</b> за первый клир сложности. Если не добить Encore, остаётся только первая форма: <b>${m.ticketsFirstForm} × множитель</b> (половина колонки «Победа»).</div>
+      <div class="note green" style="margin-top:10px"><b>Патч 7013:</b> Valve добавил множитель <span class="mono">m_flCarnivalTicketsBonusPctPerAscensionLevel = 10%</span>. Он применяется к награде за Кольяччи (обе формы), но не к звёздам и не к +100 за первый клир. До этого награда была одинаковой на всех сложностях.</div>
 
       ${sectionHead("Ящики и бонусная курица", "Откуда берётся 500–4 000 золота")}
       <div class="grid g3">

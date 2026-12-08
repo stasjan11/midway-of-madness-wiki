@@ -5,7 +5,7 @@ import vdf, keyvalues3
 ROOT = os.path.dirname(os.path.abspath(__file__))
 RAW = os.path.join(ROOT, "raw")
 OUT = os.path.join(ROOT, "data.json")
-BUILD = "7011"
+BUILD = "7014"
 PATCH = "7.42a"
 ICONS = json.load(open(os.path.join(ROOT, "icons.json"), encoding="utf-8"))
 
@@ -1062,7 +1062,12 @@ for i, rd in enumerate(mode.get("m_vecRounds", [])):
         "noRewards": bool(rd.get("m_bNoCombatRewards", False)),
     })
 
-asc_names = [tr("DOTA_DarkCarnivalGameMode_AscensionName_%d" % i) for i in range(6)]
+asc_names = []
+for i in range(6):
+    key = "DOTA_DarkCarnivalGameMode_AscensionName_%d" % i
+    if i == 5:
+        key = "DOTA_DarkCarnivalGameMode_AscensionName_Infinite_NoLevel"
+    asc_names.append(tr(key))
 asc_mods = [tr("DOTA_DarkCarnivalGameMode_AscensionModifier_%d" % i) for i in range(6)]
 DIFFICULTIES = [{
     "level": i + 1,
@@ -1116,6 +1121,8 @@ MODE_INFO = {
     "ticketsPerStar": int(mode.get("m_nCarnivalTicketsPerStar", 1)),
     "ticketsFirstForm": int(mode.get("m_nCarnivalTicketsForFirstForm", 16)),
     "ticketsSecondForm": int(mode.get("m_nCarnivalTicketsForSecondForm", 16)),
+    "ticketsAscensionUnlock": int(mode.get("m_nCarnivalTicketsForAscensionUnlock", 100)),
+    "ticketsAscensionBonusPct": float(mode.get("m_flCarnivalTicketsBonusPctPerAscensionLevel", 0) or 0),
     "crateChickenChanceInN": int(mode.get("m_nCrateBonusChickenChance", 0) or 0),
     "crateChickenDuration": float(mode.get("m_flCrateBonusChickenDuration", 0) or 0),
     "crateCountDefault": 4,
@@ -1153,7 +1160,7 @@ DATA = {
     "meta": {
         "build": BUILD,
         "patch": PATCH,
-        "generated": "2026-12-07",
+        "generated": "2026-12-08",
         "game": "Dota 2",
         "event": "Dark Carnival Act 2: Cosmic Chaos / The Midway of Madness",
         "counts": {
@@ -1165,7 +1172,7 @@ DATA = {
             "blessings": len(bless_nodes),
             "achievements": len(ACHIEVEMENTS),
         },
-        "note": "Данные извлечены из локальной установки Dota 2 (build 7011) и GameTracking-Dota2. Русская локализация — из клиента; при отсутствии строки используется английская.",
+        "note": "Данные извлечены из локальной установки Dota 2 (build 7014) и GameTracking-Dota2. Русская локализация — из клиента; при отсутствии строки используется английская.",
     },
     "mode": MODE_INFO,
     "heroes": HEROES,
