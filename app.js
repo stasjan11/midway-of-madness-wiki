@@ -21,8 +21,27 @@
     antSearch: "", antHero: "", antCat: "",
     souvSearch: "", souvHero: "", souvTier: "",
     augHero: D.heroes[0] ? D.heroes[0].id : "", augSearch: "",
-    blessSel: B.nodes.find(n => n.start) ? B.nodes.find(n => n.start).key : (B.nodes[0] && B.nodes[0].key)
+    blessSel: B.nodes.find(n => n.start) ? B.nodes.find(n => n.start).key : (B.nodes[0] && B.nodes[0].key),
+    toolsTab: "collection", trackerCat: "souvenirs", trackerSearch: "",
+    calc: { level: 0, cogs: 0, difficulty: 1, party: 1, stars: 45, firstClear: true }
   };
+
+  const TRACK_KEY = "midway.collection.v1";
+  const CALC_KEY = "midway.calc.v1";
+  const EMPTY_TRACKER = () => ({ souvenirs: {}, antiques: {}, achievements: {}, heroes: {} });
+  function loadJson(key, fallback) {
+    try { const v = JSON.parse(localStorage.getItem(key)); return v && typeof v === "object" ? v : fallback; }
+    catch (e) { return fallback; }
+  }
+  const TRACKER = Object.assign(EMPTY_TRACKER(), loadJson(TRACK_KEY, {}));
+  for (const k of Object.keys(EMPTY_TRACKER())) TRACKER[k] = Object.assign({}, TRACKER[k]);
+  state.calc = Object.assign({ level: 0, cogs: 0, difficulty: 1, party: 1, stars: 45, firstClear: true }, loadJson(CALC_KEY, {}));
+  function saveTracker() { try { localStorage.setItem(TRACK_KEY, JSON.stringify(TRACKER)); } catch (e) {} }
+  function saveCalc() { try { localStorage.setItem(CALC_KEY, JSON.stringify(state.calc)); } catch (e) {} }
+  function trackTotal(cat) {
+    return cat === "souvenirs" ? D.souvenirs.length : cat === "antiques" ? D.antiques.length : cat === "achievements" ? D.achievements.length : D.heroes.length;
+  }
+  function trackDone(cat) { return Object.keys(TRACKER[cat] || {}).length; }
 
   const ROLE_RU = {
     Carry: "Керри", Support: "Поддержка", Initiator: "Инициатор", Durable: "Танк",
@@ -80,6 +99,7 @@
     ["blessings", "🌀", "Благословения", B.nodes.length],
     ["rounds", "🎟️", "Забег"],
     ["npcs", "🤡", "NPC и мини-игры"],
+    ["tools", "🧰", "Инструменты"],
     ["about", "📜", "О данных"]
   ];
   function renderNav() {
@@ -683,6 +703,167 @@
   }
 
   /* ---------------------------------------------------------------- about */
+  /* ---------------------------------------------------------------- tools */
+  function cogsToLevel(n) {
+    const base = B.levelCost.base, per = B.levelCost.perLevel;
+    return n * base + per * n * (n - 1) / 2;
+  }
+  function trackerPct(cat) {
+    const total = trackTotal(cat);
+    return total ? Math.round(trackDone(cat) / total * 100) : 0;
+  }
+  function trackerMeter(cat) {
+    const done = trackDone(cat), total = trackTotal(cat);
+    return `<div class="progress"><span data-track-meter="${cat}" style="width:${total ? done / total * 100 : 0}%"></span></div>
+      <div class="small muted" style="margin-top:5px"><span data-track-done="${cat}">${done}</span> / ${total} · <span data-track-pct="${cat}">${trackerPct(cat)}</span>%</div>`;
+  }
+  function trackerCard(cat, label) {
+    const done = trackDone(cat), total = trackTotal(cat);
+    return `<button class="card hover track-cat ${state.trackerCat === cat ? "active" : ""}" data-trackcat="${cat}">
+      <div class="split"><b>${label}</b><span class="badge ${done === total ? "green" : "gold"}" data-track-badge="${cat}">${done}/${total}</span></div>
+      ${trackerMeter(cat)}
+    </button>`;
+  }
+  function updateTrackerUI() {
+    ["souvenirs", "antiques", "achievements", "heroes"].forEach(cat => {
+      const done = trackDone(cat), total = trackTotal(cat), pct = total ? Math.round(done / total * 100) : 0;
+      $$(`[data-track-done="${cat}"]`).forEach(el => el.textContent = done);
+      $$(`[data-track-pct="${cat}"]`).forEach(el => el.textContent = pct);
+      $$(`[data-track-badge="${cat}"]`).forEach(el => {
+        el.textContent = `${done}/${total}`;
+        el.className = "badge " + (done === total ? "green" : "gold");
+      });
+      const meter = $(`[data-track-meter="${cat}"]`);
+      if (meter) meter.style.width = (total ? done / total * 100 : 0) + "%";
+    });
+  }
+  function viewTracker() {
+    const cat = state.trackerCat;
+    const q = state.trackerSearch.trim().toLowerCase();
+    let rows = "";
+    if (cat === "souvenirs") {
+      rows = D.souvenirs.filter(s => !q || `${s.name} ${s.nameRu} ${s.desc} ${s.descRu}`.toLowerCase().includes(q)).map(s => `
+        <label class="track-row ${TRACKER.souvenirs[s.id] ? "done" : ""}">
+          <input type="checkbox" class="track-check" data-cat="souvenirs" data-id="${esc(s.id)}" ${TRACKER.souvenirs[s.id] ? "checked" : ""}>
+          ${icon(s.icon, "sm")}
+          <div class="grow"><div class="nm">${esc(sName(s))}</div><div class="ds">${TIER_RU[s.tier] || s.tier}${s.exclusive ? " · только этот герой" : ""}</div></div>
+        </label>`).join("");
+    } else if (cat === "antiques") {
+      rows = D.antiques.filter(a => !q || `${a.name} ${a.desc}`.toLowerCase().includes(q)).map(a => `
+        <label class="track-row ${TRACKER.antiques[a.id] ? "done" : ""}">
+          <input type="checkbox" class="track-check" data-cat="antiques" data-id="${esc(a.id)}" ${TRACKER.antiques[a.id] ? "checked" : ""}>
+          ${icon(a.icon, "sm")}
+          <div class="grow"><div class="nm">${esc(a.name)}</div><div class="ds">${CAT_RU[a.category] || a.category} · ${num(a.totalCost)} золота${a.achievementSingle ? " · для достижения" : ""}</div></div>
+        </label>`).join("");
+    } else if (cat === "achievements") {
+      rows = D.achievements.filter(a => !q || `${a.name} ${a.condition} ${a.reward}`.toLowerCase().includes(q)).map(a => `
+        <label class="track-row ${TRACKER.achievements[a.key] ? "done" : ""}">
+          <input type="checkbox" class="track-check" data-cat="achievements" data-id="${esc(a.key)}" ${TRACKER.achievements[a.key] ? "checked" : ""}>
+          <div class="grow"><div class="nm">${esc(a.name)}</div><div class="ds">${esc(a.condition)}</div><div class="small gold" style="margin-top:2px">${esc(a.reward)}</div></div>
+        </label>`).join("");
+    } else {
+      rows = D.heroes.filter(h => !q || `${h.name} ${h.roles.join(" ")}`.toLowerCase().includes(q)).map(h => `
+        <label class="track-row ${TRACKER.heroes[h.id] ? "done" : ""}">
+          <input type="checkbox" class="track-check" data-cat="heroes" data-id="${esc(h.id)}" ${TRACKER.heroes[h.id] ? "checked" : ""}>
+          ${portrait(h)}
+          <div class="grow"><div class="nm">${esc(h.name)}</div><div class="ds">${esc(h.roles.map(r => ROLE_RU[r] || r).join(" · "))}${h.start ? " · стартовый" : " · 100 Cogs"}</div></div>
+        </label>`).join("");
+    }
+    return `
+      <div class="grid g4">
+        ${trackerCard("souvenirs", "Сувениры")}
+        ${trackerCard("antiques", "Реликвии")}
+        ${trackerCard("achievements", "Достижения")}
+        ${trackerCard("heroes", "Герои")}
+      </div>
+      <div class="note" style="margin-top:14px">Прогресс сохраняется в этом браузере через <span class="mono">localStorage</span>. Отметки не синхронизируются между устройствами.</div>
+      <div class="controls" style="margin-top:16px">
+        <div class="chips">
+          <button class="chip ${cat === "souvenirs" ? "active" : ""}" data-trackcat="souvenirs">Сувениры</button>
+          <button class="chip ${cat === "antiques" ? "active" : ""}" data-trackcat="antiques">Реликвии</button>
+          <button class="chip ${cat === "achievements" ? "active" : ""}" data-trackcat="achievements">Достижения</button>
+          <button class="chip ${cat === "heroes" ? "active" : ""}" data-trackcat="heroes">Герои</button>
+        </div>
+        <input type="text" id="track-search" placeholder="Поиск в коллекции…" value="${esc(state.trackerSearch)}">
+        <button class="chip" data-trackreset="${cat}">Сбросить категорию</button>
+        <button class="chip" data-trackreset="all">Сбросить всё</button>
+      </div>
+      <div class="grid g2">
+        ${rows ? rows : `<div class="empty">Ничего не найдено.</div>`}
+      </div>
+    `;
+  }
+  function calcPerRun(c) {
+    const diff = D.mode.difficulties.find(x => x.level === Number(c.difficulty)) || D.mode.difficulties[0];
+    const victory = (D.mode.ticketsFirstForm + D.mode.ticketsSecondForm) * (1 + (diff.level - 1) * D.mode.ticketsAscensionBonusPct / 100);
+    const stars = Number(c.stars || 0) * D.mode.ticketsPerStar;
+    const first = c.firstClear ? D.mode.ticketsAscensionUnlock : 0;
+    const party = 1 + 0.05 * (Number(c.party || 1) - 1);
+    return { diff, victory, stars, first, party, total: (victory + stars + first) * party };
+  }
+  function calcResults() {
+    const c = state.calc;
+    const level = Math.max(0, Math.min(B.maxLevel, Number(c.level) || 0));
+    const cogs = Math.max(0, Number(c.cogs) || 0);
+    const per = calcPerRun(c);
+    const nextCost = level >= B.maxLevel ? 0 : B.levelCost.base + B.levelCost.perLevel * level;
+    const rem = target => Math.max(0, cogsToLevel(Math.min(target, B.maxLevel)) - cogsToLevel(level));
+    const runs = cost => {
+      const need = Math.max(0, cost - cogs);
+      return per.total > 0 ? Math.ceil(need / per.total) : "—";
+    };
+    const nextTarget = Math.min(level + 1, B.maxLevel);
+    return `
+      <div class="grid g3">
+        <div class="stat"><b>${level >= B.maxLevel ? "MAX" : num(nextCost)}</b><span>цена следующего очка</span></div>
+        <div class="stat"><b>${cogsFmt(per.total)}</b><span>Cogs за один забег</span></div>
+        <div class="stat"><b>${num(cogs)}</b><span>шестерёнок сейчас</span></div>
+      </div>
+      <div class="table-wrap" style="margin-top:14px"><table><thead><tr><th>Цель</th><th>Нужно Cogs</th><th>Забегов</th></tr></thead><tbody>
+        <tr><td>Следующее очко (уровень ${nextTarget})</td><td class="gold">${nextCost ? num(nextCost) : "—"}</td><td>${nextCost ? runs(nextCost) : "MAX"}</td></tr>
+        <tr><td>Уровень 40</td><td class="gold">${num(rem(40))}</td><td>${runs(rem(40))}</td></tr>
+        <tr><td>Уровень 80</td><td class="gold">${num(rem(80))}</td><td>${runs(rem(80))}</td></tr>
+        <tr><td>Новый герой (100 Cogs)</td><td class="gold">${num(Math.max(0, 100 - cogs))}</td><td>${runs(100)}</td></tr>
+      </tbody></table></div>
+      <div class="panel" style="margin-top:14px">
+        <div class="small muted">Разбивка забега</div>
+        <div class="pill-row" style="margin-top:6px">
+          <span class="badge gold">Победа: ${cogsFmt(per.victory)}</span>
+          <span class="badge">Звёзды: ${cogsFmt(per.stars)}</span>
+          ${c.firstClear ? `<span class="badge green">Первый клир: +${D.mode.ticketsAscensionUnlock}</span>` : ""}
+          <span class="badge purple">Пати: +${Math.round((per.party - 1) * 100)}%</span>
+        </div>
+      </div>`;
+  }
+  function viewCalc() {
+    const c = state.calc;
+    return `
+      <div class="grid g2" style="align-items:start">
+        <div class="card">
+          <h3>Параметры</h3>
+          <div class="calc-field"><label>Текущий уровень</label><input type="number" id="calc-level" min="0" max="${B.maxLevel}" value="${esc(c.level)}"></div>
+          <div class="calc-field"><label>Шестерёнок сейчас</label><input type="number" id="calc-cogs" min="0" value="${esc(c.cogs)}"></div>
+          <div class="calc-field"><label>Сложность</label><select id="calc-difficulty">${D.mode.difficulties.map(d => `<option value="${d.level}" ${Number(c.difficulty) === d.level ? "selected" : ""}>${esc(d.name)}</option>`).join("")}</select></div>
+          <div class="calc-field"><label>Игроков в пати</label><select id="calc-party">${[1,2,3,4].map(n => `<option value="${n}" ${Number(c.party) === n ? "selected" : ""}>${n}</option>`).join("")}</select></div>
+          <div class="calc-field"><label>Звёзд за забег</label><input type="number" id="calc-stars" min="0" max="45" value="${esc(c.stars)}"></div>
+          <label class="track-row" style="margin-top:12px"><input type="checkbox" id="calc-firstclear" class="track-check" ${c.firstClear ? "checked" : ""}><div class="grow"><div class="nm">Первый клир этой сложности</div><div class="ds">+${D.mode.ticketsAscensionUnlock} Cogs один раз</div></div></label>
+          <div class="small dim" style="margin-top:12px">Цена очка: ${B.levelCost.base} + ${B.levelCost.perLevel} за каждый следующий уровень. Максимум — ${B.maxLevel} очков.</div>
+        </div>
+        <div id="calc-results">${calcResults()}</div>
+      </div>`;
+  }
+  function viewTools() {
+    return `
+      <h1>Инструменты</h1>
+      <p class="muted">Трекер коллекции и калькулятор шестерёнок. Всё считается локально в браузере.</p>
+      <div class="chips" style="margin:16px 0">
+        <button class="chip ${state.toolsTab === "collection" ? "active" : ""}" data-toolstab="collection">Коллекция</button>
+        <button class="chip ${state.toolsTab === "calc" ? "active" : ""}" data-toolstab="calc">Калькулятор Cogs</button>
+      </div>
+      ${state.toolsTab === "calc" ? viewCalc() : viewTracker()}
+    `;
+  }
+
   function viewAbout() {
     const c = D.meta.counts;
     return `
@@ -742,6 +923,7 @@
       case "blessings": html = viewBlessings(); break;
       case "rounds": html = viewRounds(); break;
       case "npcs": html = viewNpcs(); break;
+      case "tools": html = viewTools(); break;
       case "about": html = viewAbout(); break;
       default: html = `<div class="empty">Страница не найдена. <a href="#/overview">На главную</a></div>`;
     }
@@ -790,6 +972,46 @@
         const box = $("#bless-detail"); if (box) box.innerHTML = blessDetail(state.blessSel);
         $$("[data-bkey]").forEach(x => x.classList.toggle("active", x.dataset.bkey === state.blessSel));
       });
+    }
+    if (v === "tools") {
+      $$("[data-toolstab]").forEach(el => el.onclick = () => { state.toolsTab = el.dataset.toolstab; route({ keepScroll: true }); });
+      $$("[data-trackcat]").forEach(el => el.onclick = () => { state.trackerCat = el.dataset.trackcat; state.trackerSearch = ""; route({ keepScroll: true }); });
+      const search = $("#track-search");
+      if (search) search.oninput = e => { state.trackerSearch = e.target.value; route({ keepScroll: true }); };
+      $$(".track-check[data-cat]").forEach(el => el.onchange = () => {
+        const cat = el.dataset.cat, id = el.dataset.id;
+        if (el.checked) TRACKER[cat][id] = true; else delete TRACKER[cat][id];
+        saveTracker();
+        const row = el.closest(".track-row");
+        if (row) row.classList.toggle("done", el.checked);
+        updateTrackerUI();
+      });
+      $$("[data-trackreset]").forEach(el => el.onclick = () => {
+        const cat = el.dataset.trackreset;
+        if (cat === "all") {
+          ["souvenirs", "antiques", "achievements", "heroes"].forEach(c => TRACKER[c] = {});
+        } else {
+          TRACKER[cat] = {};
+        }
+        saveTracker();
+        route({ keepScroll: true });
+      });
+      const bindCalc = (id, key, prop = "value") => {
+        const el = $(id);
+        if (!el) return;
+        const ev = el.tagName === "SELECT" ? "onchange" : "oninput";
+        el[ev] = () => {
+          state.calc[key] = prop === "checked" ? el.checked : el.value;
+          saveCalc();
+          const box = $("#calc-results"); if (box) box.innerHTML = calcResults();
+        };
+      };
+      bindCalc("#calc-level", "level");
+      bindCalc("#calc-cogs", "cogs");
+      bindCalc("#calc-difficulty", "difficulty");
+      bindCalc("#calc-party", "party");
+      bindCalc("#calc-stars", "stars");
+      bindCalc("#calc-firstclear", "firstClear", "checked");
     }
   }
 
