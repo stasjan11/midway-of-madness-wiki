@@ -3,10 +3,10 @@ import os, re, json, math, html
 import vdf, keyvalues3
 
 ROOT = os.path.dirname(os.path.abspath(__file__))
-RAW = os.path.join(ROOT, "raw")
+RAW = os.environ.get("MIDWAY_RAW") or os.path.join(ROOT, "raw")
 OUT = os.path.join(ROOT, "data.json")
-BUILD = "7014"
-PATCH = "7.42a"
+BUILD = "7023"
+PATCH = "7.42b"
 ICONS = json.load(open(os.path.join(ROOT, "icons.json"), encoding="utf-8"))
 
 def icon_path(item_id):
@@ -193,7 +193,8 @@ EN_AB = tokens(os.path.join(RAW, r"dota\pak01_dir\resource\localization\abilitie
 RU_AB = tokens(os.path.join(RAW, r"dota\pak01_dir\resource\localization\abilities_russian.txt"))
 EN_DOTA = tokens(os.path.join(RAW, r"dota\pak01_dir\resource\localization\dota_english.txt"))
 RU_DOTA = tokens(os.path.join(RAW, r"dota\pak01_dir\resource\localization\dota_russian.txt"))
-LOC = merge_loc(EN_DOTA, EN_AB, RU_DOTA, RU_AB, EN_DC, RU_DC)
+ADDON_EN = tokens(os.path.join(RAW, r"dota_addons\dark_carnival\resource\addon_english.txt"))
+LOC = merge_loc(EN_DOTA, EN_AB, RU_DOTA, RU_AB, ADDON_EN, EN_DC, RU_DC)
 LOC_CI = ci_map(LOC)
 
 TRANS_RU_PATH = os.path.join(ROOT, "translations_ru.json")
@@ -223,6 +224,8 @@ def ability_name(ab_id):
     return ab_id.replace("_", " ").title()
 
 def hero_display_name(hero_id, hero_file_text=None):
+    if hero_id == "bex":
+        return "Bex & Bogg"
     if hero_file_text:
         m = re.search(r'"workshop_guide_name"\s+"([^"]+)"', hero_file_text)
         if m:
@@ -356,6 +359,10 @@ for u in bless["m_vecHeroUnlocks"]:
         "cost": int(u["nCost"]),
         "chapter2": bool(u.get("bRequiresAct2Chapter2", False)),
     }
+# Heroes outside the starter list and the blessing tree are free unlocks.
+for short in hero_order:
+    if short not in starter_shorts and short not in hero_unlocks:
+        hero_unlocks[short] = {"cost": 0, "chapter2": False}
 
 # ---------------------------------------------------------------- antiques & recipes
 custom_items = load_kv1(os.path.join(RAW, r"dota_addons\dark_carnival\scripts\npc\npc_items_custom.txt")).get("DOTAAbilities", {})
@@ -387,28 +394,25 @@ def parse_recipes():
 
 RECIPES = parse_recipes()
 
-achievement_single_items = [
-    "item_dc_ballista","item_dc_elven_tunic","item_dc_force_boots",
-    "item_dc_giants_ring","item_dc_havoc_hammer","item_dc_khanda","item_dc_minotaur_horn",
-    "item_dc_paladin_sword","item_dc_penta_edged_sword","item_dc_princes_knife","item_dc_spell_prism",
-    "item_dc_telescope","item_dc_timeless_relic","item_dc_trickster_cloak","item_dc_vambrace",
-    "item_necronomicon_4","item_slippers_of_the_abyss","item_treads_of_ermacor","item_wand_of_the_brine",
-    "item_watchers_gaze",
-]
 achievement_items = [
-    "item_dc_ballista","item_dc_devils_will","item_dc_elven_tunic","item_dc_force_boots",
-    "item_dc_giants_ring","item_dc_havoc_hammer","item_dc_khanda","item_dc_minotaur_horn",
-    "item_dc_paladin_sword","item_dc_penta_edged_sword","item_dc_princes_knife","item_dc_spell_prism",
-    "item_dc_telescope","item_dc_timeless_relic","item_dc_trickster_cloak","item_dc_vambrace",
-    "item_necronomicon_4","item_slippers_of_the_abyss","item_treads_of_ermacor","item_wand_of_the_brine",
-    "item_watchers_gaze",
+    "item_dc_apex","item_dc_arcanists_armor","item_dc_ballista","item_dc_devils_will",
+    "item_dc_elven_tunic","item_dc_force_boots","item_dc_giants_ring","item_dc_havoc_hammer",
+    "item_dc_khanda","item_dc_minotaur_horn","item_dc_paladin_sword","item_dc_penta_edged_sword",
+    "item_dc_princes_knife","item_dc_spell_prism","item_dc_telescope","item_dc_timeless_relic",
+    "item_dc_trickster_cloak","item_dc_trident","item_dc_vambrace","item_dc_vermillion_robe",
+    "item_dc_vindicators_axe","item_necronomicon_4","item_slippers_of_the_abyss",
+    "item_treads_of_ermacor","item_wand_of_the_brine","item_watchers_gaze",
 ]
+achievement_single_items = list(achievement_items)
 additional_antiques = ["item_dc_trident", "item_dc_grove_bow", "item_dc_imp_claw"]
 intermediate_antiques = [
     "item_dc_keen_optic","item_dc_fairy_trinket","item_dc_quickening_charm",
     "item_pelt_of_the_old_wolf","item_broom_handle","item_vampire_fangs","item_dc_enchanted_quiver",
 ]
-all_antique_ids = achievement_items + additional_antiques + intermediate_antiques
+all_antique_ids = list(dict.fromkeys(achievement_items + additional_antiques + intermediate_antiques))
+# Future-proof: include antique IDs that appear in hero pools but are not in the hand-written lists.
+pool_antique_ids = sorted({x for p in pool_by_short.values() for x in p["antiques"]})
+all_antique_ids += [i for i in pool_antique_ids if i not in all_antique_ids]
 
 def item_cost(item_id):
     if item_id in custom_items:
@@ -723,7 +727,7 @@ for aid, node in affix_raw.items():
 ELDRITCH_AUGMENTS.sort(key=lambda x: x["name"])
 
 SOCKET_TOOLS = []
-for aid in ("item_dark_carnival_socket_tool_upgrade", "item_dark_carnival_socket_tool_duplicate", "item_dark_carnival_socket_tool_extract"):
+for aid in ("item_dark_carnival_socket_tool_upgrade", "item_dark_carnival_socket_tool_duplicate", "item_dark_carnival_socket_tool_extract", "item_dark_carnival_socket_tool_cleanse"):
     node = custom_items.get(aid, {})
     if node:
         SOCKET_TOOLS.append({
@@ -809,9 +813,12 @@ CHAT = {
     "849": "«You killed me! Oh no! Wait, I'm unkillable.»",
     "850": "«You're doing terribly.»",
     "851": "«Don't pick fights with a god.»",
+    "858": "«Here I am! OR AM I HERE? I'M IN YOUR HEAD!»",
+    "859": "«Whew! That was hard! That's a thing I would say if it hadn't been easy!»",
 }
 REWARD_ITEMS = {
     "37180": "Cogliacci Bundle (Ringmaster)",
+    "37194": "The Cosmic King (Ringmaster)",
     "34397": "Cosmic Chaos Baby Roshan",
     "31345": "Dark Carnival Ward",
     "36254": "Dark Carnival Candy Sack",
@@ -869,16 +876,20 @@ def condition_text(key, req):
     target = req.get("m_nTarget")
     cond = req.get("m_eCondition", "")
     minasc = req.get("m_nMinAscension")
-    asc_names = ["Clown", "Joker", "Jester", "Harlequin", "Puppet King", "Insanity"]
+    asc_names = ["Клоун", "Остряк", "Шут", "Арлекин", "Король кукол", "Безумие"]
     if key == "play_the_mode":
         return "Сыграйте один забег в Midway of Madness."
     if key.startswith("beat_ascension_") and key[-1].isdigit():
         lvl = int(key[-1])
         return "Победите Кольяччи на сложности «%s» или выше." % asc_names[lvl]
     if key == "beat_ascension_3_all_heroes":
-        return "Победите Кольяччи на «Арлекине» или выше каждым из 29 героев."
+        return "Победите Кольяччи на «Короле кукол» или выше каждым из 31 героя."
     if key == "beat_ascension_3_no_lives":
         return "Победите Кольяччи на «Шуте» или выше, не покупая жизни."
+    if key == "reach_aghanim":
+        return "Доберитесь до секретной арены Аганима на сложности «Безумие»."
+    if key == "beat_aghanim":
+        return "Победите Аганима, The Apex Mage, на секретной арене."
     if key == "unlock_a_hero":
         return "Разблокируйте любого героя за 100 шестерёнок."
     if key == "unlock_all_heroes":
@@ -888,9 +899,9 @@ def condition_text(key, req):
     if key == "discover_an_antique":
         return "Соберите любую реликвию (антиквариат)."
     if key == "discover_all_antiques":
-        return "Соберите все 21 реликвию, которые считаются для достижения."
+        return "Соберите 22 разные реликвии из 26, которые считаются для достижения."
     if key == "win_with_all_souvenirs":
-        return "Соберите все 176 сувениров в забегах (коллекция учитывается между забегами)."
+        return "Соберите всю коллекцию сувениров (засчитывается после победы над первым боссом)."
     if key == "million_damage":
         return "Нанесите 1 000 000 урона за один забег и победите Кольяччи."
     if key == "three_stars_all_rooms":
@@ -930,6 +941,13 @@ def condition_text(key, req):
         return "Победите на сложности не ниже «Шута», не покупая жизни."
     return "Условие: %s" % rtype
 
+ACH_NAME_RU = {
+    "reach_aghanim": "Доберитесь до Аганима",
+    "beat_aghanim": "Победите Аганима",
+    "beat_ascension_3_all_heroes": "Одолейте Кольяччи на «Короле кукол» каждым героем",
+    "discover_all_antiques": "Соберите 22 разные реликвии",
+    "win_with_all_souvenirs": "Соберите всю коллекцию сувениров",
+}
 ACHIEVEMENTS = []
 for key, node in ach_def.items():
     if not isinstance(node, dict) or "m_unAchievementID" not in node:
@@ -938,10 +956,11 @@ for key, node in ach_def.items():
     req = reqs[0] if isinstance(reqs, list) and reqs else {}
     aid = int(node["m_unAchievementID"])
     reward_key = node.get("m_sRewardEventAction", "")
+    ach_name = ACH_NAME_RU.get(key) or strip_html(tr(node.get("m_sLocDescription", "")))
     ACHIEVEMENTS.append({
         "id": aid,
         "key": key,
-        "name": strip_html(tr(node.get("m_sLocDescription", ""))),
+        "name": ach_name,
         "condition": condition_text(key, req),
         "reward": reward_text(reward_actions.get(reward_key)),
         "rewardKey": reward_key,
@@ -1050,9 +1069,14 @@ for i, rd in enumerate(mode.get("m_vecRounds", [])):
     if i == 0 and rd.get("m_vecEncounterNames") == ["starting_room"]:
         continue
     rn = i  # rounds after the starting room line up with m_vecRoundNameLocTokens
+    raw_encs = rd.get("m_vecEncounterNames", [])
+    secret = "combat_15_aghanim" in raw_encs
+    rname = tr(round_names[rn - 1]) if 0 <= rn - 1 < len(round_names) else "Раунд %d" % rn
+    if secret:
+        rname = "The Apex Mage"
     rounds.append({
         "n": rn,
-        "name": tr(round_names[rn - 1]) if 0 <= rn - 1 < len(round_names) else "Раунд %d" % rn,
+        "name": rname,
         "encounters": encs,
         "xp": int(rd.get("m_nPerPlayerXPPool", 0)),
         "gold": int(rd.get("m_nPerPlayerGoldPool", 0)),
@@ -1060,6 +1084,7 @@ for i, rd in enumerate(mode.get("m_vecRounds", [])):
         "chickenGold": int(rd.get("m_nCrateBonusChickenGold", 0)),
         "boss": bool(rd.get("m_bBossesBecomeElite", False)),
         "noRewards": bool(rd.get("m_bNoCombatRewards", False)),
+        "secret": secret,
     })
 
 asc_names = []
@@ -1109,6 +1134,7 @@ MODE_INFO = {
     "starThresholds": list(mode.get("m_vecScoreThresholds", [30, 60, 90])),
     "shopSlots": int(mode.get("m_nShopMaxItems", 3)),
     "rerollStart": int(mode.get("m_nRerollStartingCost", 75)),
+    "rerollBossStep": 75,
     "rerollStep": int(mode.get("m_nRerollEscalatingCost", 15)),
     "rerollQuadratic": int(mode.get("m_nRerollQuadraticCost", 5)),
     "discountPct": int(mode.get("m_flPriceDiscount", 20)),
@@ -1164,13 +1190,17 @@ NPCS = [
     {"name": "Асмодель (Life Broker)", "role": "Жизни",
      "text": "Обменивает одну жизнь на золото, скидку в магазине или предмет Unwavering Condition."},
     {"name": "Промосчик (Shifty / Augment Smith)", "role": "Аугменты предметов",
-     "text": "Оставьте предмет — через 3 комнаты он вернётся, и во всех его ячейках будут примочки."},
+     "text": "Оставьте предмет — через 2 комнаты он вернётся, и во всех его ячейках будут примочки."},
     {"name": "Ковщик (Smitty / Augment Tuner)", "role": "Тюнинг примочек",
      "text": "Меняет все примочки предмета на улучшения только одной способности, сувенира или предмета."},
     {"name": "Переработус (Scrappy)", "role": "Разбор предметов",
      "text": "Уничтожает предмет, чтобы изъять из него все примочки."},
     {"name": "Копирка (Ditto)", "role": "Копирование примочек",
      "text": "Создаёт копию случайной примочки в выбранном предмете."},
+    {"name": "Рубик (Rubick)", "role": "Секретный маршрут / обмен",
+     "text": "На «Безумии» может появиться после первой комнаты с шансом 25%, если на карте есть скрытая комната. Через 12 комнат возвращается перед Кольяччи: отдайте ему Aghanim's Scepter и встаньте на четыре кнопки всей командой, чтобы открыть портал к Аганиму. Также обменивает способности на аугменты и предметы."},
+    {"name": "Торговец свитками (Scroll Dealer)", "role": "Расходники",
+     "text": "Продаёт временные Aghanim's Scepter / Shard и инструмент Augment Cleanser, снимающий Eldritch-проклятие с примочки."},
 ]
 
 # ---------------------------------------------------------------- write
@@ -1178,7 +1208,7 @@ DATA = {
     "meta": {
         "build": BUILD,
         "patch": PATCH,
-        "generated": "2026-12-08",
+        "generated": "2026-12-10",
         "game": "Dota 2",
         "event": "Dark Carnival Act 2: Cosmic Chaos / The Midway of Madness",
         "counts": {
@@ -1190,7 +1220,7 @@ DATA = {
             "blessings": len(bless_nodes),
             "achievements": len(ACHIEVEMENTS),
         },
-        "note": "Данные извлечены из локальной установки Dota 2 (build 7014) и GameTracking-Dota2. Русская локализация — из клиента; при отсутствии строки используется английская.",
+        "note": "Данные извлечены из локальной установки Dota 2 (build 7023) и GameTracking-Dota2. Русская локализация — из клиента; при отсутствии строки используется английская.",
     },
     "mode": MODE_INFO,
     "heroes": HEROES,

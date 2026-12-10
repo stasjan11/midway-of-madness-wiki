@@ -49,6 +49,23 @@ def event_candidates(item_id):
 
 # id -> (vpk path, output filename)
 mapping = {}
+# Explicit mappings for items whose icon is not in the standard event folder.
+manual = {
+    "item_dc_vermillion_robe": ("panorama/images/items/dark_carnival_game_mode/vermillion_robe_png.vtex_c", "dc_vermillion_robe_png.png"),
+    "item_dc_apex": ("panorama/images/items/apex_png.vtex_c", "dc_apex_png.png"),
+    "item_dc_arcanists_armor": ("panorama/images/items/force_field_png.vtex_c", "dc_arcanists_armor_png.png"),
+    "item_dc_vindicators_axe": ("panorama/images/items/vindicators_axe_png.vtex_c", "dc_vindicators_axe_png.png"),
+    "item_starforge": ("panorama/images/items/starforge_png.vtex_c", "base_starforge.png"),
+    "item_dark_carnival_relic_bloated_bilesac": ("panorama/images/spellicons/bex_cosmic_horrors_png.vtex_c", "dark_carnival_relic_bloated_bilesac_png.png"),
+    "item_dark_carnival_relic_curse_whistle": ("panorama/images/spellicons/bex_shriek_png.vtex_c", "dark_carnival_relic_curse_whistle_png.png"),
+    "item_dark_carnival_relic_engorgers_orb": ("panorama/images/spellicons/bex_howling_mass_png.vtex_c", "dark_carnival_relic_engorgers_orb_png.png"),
+    "item_dark_carnival_relic_fertile_wraps": ("panorama/images/spellicons/bex_eldritch_grasp_png.vtex_c", "dark_carnival_relic_fertile_wraps_png.png"),
+    "item_dark_carnival_relic_gleaming_hammer": ("panorama/images/spellicons/dawnbreaker_celestial_hammer_png.vtex_c", "dark_carnival_relic_gleaming_hammer_png.png"),
+    "item_dark_carnival_relic_pulsar_explosion": ("panorama/images/spellicons/dawnbreaker_solar_guardian_png.vtex_c", "dark_carnival_relic_pulsar_explosion_png.png"),
+    "item_dark_carnival_relic_solar_battery": ("panorama/images/spellicons/dawnbreaker_luminosity_png.vtex_c", "dark_carnival_relic_solar_battery_png.png"),
+    "item_dark_carnival_relic_sunward_armor": ("panorama/images/spellicons/dawnbreaker_fire_wreath_png.vtex_c", "dark_carnival_relic_sunward_armor_png.png"),
+}
+mapping.update({k: v for k, v in manual.items() if k in ids})
 # Khanda uses the "angels_demise" icon in the item definition.
 if "item_dc_khanda" in ids:
     mapping["item_dc_khanda"] = ("panorama/images/items/angels_demise_png.vtex_c", "khanda.png")
@@ -94,7 +111,8 @@ for root, dirs, files in os.walk(TMP):
 
 icons = {}
 for item_id, (path, outname) in mapping.items():
-    src = produced.get(outname)
+    srcname = os.path.basename(path).replace(".vtex_c", ".png")
+    src = produced.get(srcname) or produced.get(outname)
     if src:
         shutil.copy2(src, os.path.join(ITEMS, outname))
         icons[item_id] = outname

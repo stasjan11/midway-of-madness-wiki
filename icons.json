@@ -296,5 +296,18 @@
  "item_dc_force_boots": "base_force_boots.png",
  "item_dc_minotaur_horn": "base_minotaur_horn.png",
  "item_dc_princes_knife": "base_princes_knife.png",
- "item_dc_boots_of_bearing": "base_boots_of_bearing.png"
+ "item_dc_boots_of_bearing": "base_boots_of_bearing.png",
+ "item_dc_vermillion_robe": "dc_vermillion_robe_png.png",
+ "item_dc_apex": "dc_apex_png.png",
+ "item_dc_arcanists_armor": "dc_arcanists_armor_png.png",
+ "item_dc_vindicators_axe": "dc_vindicators_axe_png.png",
+ "item_starforge": "base_starforge.png",
+ "item_dark_carnival_relic_bloated_bilesac": "dark_carnival_relic_bloated_bilesac_png.png",
+ "item_dark_carnival_relic_curse_whistle": "dark_carnival_relic_curse_whistle_png.png",
+ "item_dark_carnival_relic_engorgers_orb": "dark_carnival_relic_engorgers_orb_png.png",
+ "item_dark_carnival_relic_fertile_wraps": "dark_carnival_relic_fertile_wraps_png.png",
+ "item_dark_carnival_relic_gleaming_hammer": "dark_carnival_relic_gleaming_hammer_png.png",
+ "item_dark_carnival_relic_pulsar_explosion": "dark_carnival_relic_pulsar_explosion_png.png",
+ "item_dark_carnival_relic_solar_battery": "dark_carnival_relic_solar_battery_png.png",
+ "item_dark_carnival_relic_sunward_armor": "dark_carnival_relic_sunward_armor_png.png"
 }
