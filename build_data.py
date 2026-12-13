@@ -5,7 +5,7 @@ import vdf, keyvalues3
 ROOT = os.path.dirname(os.path.abspath(__file__))
 RAW = os.environ.get("MIDWAY_RAW") or os.path.join(ROOT, "raw")
 OUT = os.path.join(ROOT, "data.json")
-BUILD = "7023"
+BUILD = "7030"
 PATCH = "7.42b"
 ICONS = json.load(open(os.path.join(ROOT, "icons.json"), encoding="utf-8"))
 
@@ -1208,7 +1208,7 @@ DATA = {
     "meta": {
         "build": BUILD,
         "patch": PATCH,
-        "generated": "2026-12-10",
+        "generated": __import__("datetime").date.today().isoformat(),
         "game": "Dota 2",
         "event": "Dark Carnival Act 2: Cosmic Chaos / The Midway of Madness",
         "counts": {
@@ -1220,7 +1220,7 @@ DATA = {
             "blessings": len(bless_nodes),
             "achievements": len(ACHIEVEMENTS),
         },
-        "note": "Данные извлечены из локальной установки Dota 2 (build 7023) и GameTracking-Dota2. Русская локализация — из клиента; при отсутствии строки используется английская.",
+        "note": "Данные извлечены из локальной установки Dota 2 (build " + BUILD + ") и GameTracking-Dota2. Русская локализация — из клиента; при отсутствии строки используется английская.",
     },
     "mode": MODE_INFO,
     "heroes": HEROES,

@@ -62,7 +62,7 @@ midway-wiki/
 - [ValveResourceFormat / Source2Viewer CLI](https://github.com/ValveResourceFormat/ValveResourceFormat/releases) — только для иконок.
 
 ```powershell
-$env:MIDWAY_RAW="$PWD\raw7023"
+$env:MIDWAY_RAW="$PWD\raw7030"
 python build_data.py
 python make_datajs.py
 ```
@@ -77,7 +77,7 @@ python make_datajs.py
 - Русская локализация неполная: при отсутствии строки используется английская. Названия предметов и способностей оставлены как в игре.
 - **Плюсы и минусы сувениров** — субъективные заметки по описаниям и механике, а не поля из `vdata`. Они лежат отдельно в `souvenir_notes.js`, не участвуют в расчётах и не перезаписываются парсером.
 - Калькулятор магазина считает равномерный выбор из пула и цену реролла по полям `m_nRerollStartingCost` (75), `m_nRerollEscalatingCost` (15), `m_nRerollQuadraticCost` (5) и **+75 за каждого побеждённого босса** (по тексту патча 7.42b). В vdata есть дополнительные веса (`m_flAntiqueWeightMultiplier = 0.1`, `m_flNotAffordableWeightMultiplier = 0.04`, `m_flAlreadySeenNotBoughtWeightMultiplier = 0.5`), но без точного алгоритма и текущего золота игрока они не применяются. Шансы магазина — оценка.
-- **Сувениры не продаются в обычных слотах магазина.** Их источники — Door Prize (3 карты: эксклюзив, общий main, flex), LTO-слот (по карте весов 62/15/5/3/15) и Crumpy после боссов. Поэтому у сувениров отдельный экран шансов, а рероллы магазина на них не действуют.
+- **Сувениры не продаются в обычных слотах магазина.** Их источники — Door Prize (3 карты: эксклюзив, общий main, flex), LTO-слот (по карте весов 63/13/5/5/15) и Crumpy после боссов. Поэтому у сувениров отдельный экран шансов, а рероллы магазина на них не действуют.
 - Секретный босс **The Apex Mage** доступен только на Insanity: Rubick после первой комнаты (25%, нужна скрытая комната), Aghanim's Scepter, повторная встреча через 12 комнат и четыре кнопки всей командой.
 - Khanda использует иконку `angels_demise` из своего `AbilityTextureName`.
 
@@ -96,4 +96,4 @@ python make_datajs.py
 - `dota_addons/dark_carnival/resource/addon_english.txt`
 - локализация `dark_carnival_game_mode_*.txt`, `abilities_*.txt`, `dota_*.txt`
 
-Данные извлечены из build **7023** (патч **7.42b**, 10 декабря 2026). Названия и изображения принадлежат Valve.
+Данные извлечены из build **7030** (патч **7.42b**, 13 декабря 2026). Названия и изображения принадлежат Valve.

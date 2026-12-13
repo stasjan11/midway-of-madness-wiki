@@ -1,6 +1,7 @@
 raw/
 raw7023/
-raw7023_manifest.json
+raw7030/
+raw*_manifest.json
 __pycache__/
 *.pyc
 souv_dump.txt
