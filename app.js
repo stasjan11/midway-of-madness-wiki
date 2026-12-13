@@ -1254,14 +1254,44 @@
   function viewTools() {
     return `
       <h1>Инструменты</h1>
-      <p class="muted">Трекер коллекции, калькулятор шестерёнок, шансы магазина и карта синергий. Всё считается локально в браузере.</p>
+      <p class="muted">Трекер коллекции, калькулятор шестерёнок, шансы магазина, карта синергий и список абузов. Всё считается локально в браузере.</p>
       <div class="chips" style="margin:16px 0">
         <button class="chip ${state.toolsTab === "collection" ? "active" : ""}" data-toolstab="collection">Коллекция</button>
         <button class="chip ${state.toolsTab === "calc" ? "active" : ""}" data-toolstab="calc">Калькулятор Cogs</button>
         <button class="chip ${state.toolsTab === "shop" ? "active" : ""}" data-toolstab="shop">Магазин и рероллы</button>
         <button class="chip ${state.toolsTab === "synergy" ? "active" : ""}" data-toolstab="synergy">Синергии</button>
+        <button class="chip ${state.toolsTab === "exploits" ? "active" : ""}" data-toolstab="exploits">Абузы</button>
       </div>
-      ${state.toolsTab === "calc" ? viewCalc() : state.toolsTab === "shop" ? viewShop() : state.toolsTab === "synergy" ? viewSyn() : viewTracker()}
+      ${state.toolsTab === "calc" ? viewCalc() : state.toolsTab === "shop" ? viewShop() : state.toolsTab === "synergy" ? viewSyn() : state.toolsTab === "exploits" ? viewExploits() : viewTracker()}
+    `;
+  }
+
+  function viewExploits() {
+    const E = window.EXPLOITS || { build: D.meta.build, updated: D.meta.generated, items: [] };
+    const active = E.items.filter(x => x.status === "works");
+    const closed = E.items.filter(x => x.status !== "works");
+    const statusLabel = st => st === "works" ? "Работает" : "Закрыто";
+    const card = x => `
+      <div class="card">
+        <div class="split"><h3>${esc(x.title)}</h3><span class="badge ${x.status === "works" ? "green" : "red"}">${statusLabel(x.status)}</span></div>
+        <div class="pill-row" style="margin:8px 0">
+          <span class="badge purple">${esc(x.kind)}</span>
+          <span class="badge dim">с ${esc(x.since)}</span>
+          <span class="badge dim">${x.status === "works" ? "билд " + esc(x.build || E.build) : "фикс: " + esc(x.fixedIn || "—")}</span>
+        </div>
+        <p class="muted" style="margin:8px 0">${esc(x.summary)}</p>
+        <div class="small" style="margin-top:6px"><b>Что даёт:</b> ${esc(x.effect)}</div>
+        <div class="small" style="margin-top:6px"><b>Риск:</b> ${esc(x.risk)}</div>
+        ${(x.matches || []).length ? `<div class="small dim" style="margin-top:6px">Матчи: ${x.matches.map(m => `<span class="mono">${esc(m)}</span>`).join(", ")}</div>` : ""}
+        ${(x.sources || []).length ? `<div class="small dim" style="margin-top:6px">Источники: ${x.sources.map(s => `<a href="${esc(s.url)}" target="_blank" rel="noopener">${esc(s.label)}</a>`).join(" · ")}</div>` : ""}
+      </div>`;
+    return `
+      <p class="muted">Список собран по публичным репортам Valve и файлам сборки. Проверено на build <b>${esc(E.build)}</b>, ${esc(E.updated)}. Это не пошаговые инструкции: часть механик описана по данным игры и может быть закрыта хотфиксом в любой момент.</p>
+      ${sectionHead("Работают сейчас", active.length + " шт.")}
+      ${active.length ? `<div class="grid g2">${active.map(card).join("")}</div>` : '<div class="empty">Открытых абузов нет.</div>'}
+      ${sectionHead("Уже закрыто", closed.length + " шт.")}
+      <div class="grid g2">${closed.map(card).join("")}</div>
+      <div class="note red" style="margin-top:14px"><b>Осторожно.</b> Абузы из первого блока — баги, а не механики. Даже если фикса ещё нет, за них возможны откат прогресса и санкции; побочный эффект вроде AFK-кика прилетает всей пати.</div>
     `;
   }
 
