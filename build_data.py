@@ -5,7 +5,7 @@ import vdf, keyvalues3
 ROOT = os.path.dirname(os.path.abspath(__file__))
 RAW = os.environ.get("MIDWAY_RAW") or os.path.join(ROOT, "raw")
 OUT = os.path.join(ROOT, "data.json")
-BUILD = "7030"
+BUILD = "7031"
 PATCH = "7.42b"
 ICONS = json.load(open(os.path.join(ROOT, "icons.json"), encoding="utf-8"))
 
