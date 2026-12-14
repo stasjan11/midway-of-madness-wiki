@@ -1269,15 +1269,20 @@
   function viewExploits() {
     const E = window.EXPLOITS || { build: D.meta.build, updated: D.meta.generated, items: [] };
     const active = E.items.filter(x => x.status === "works");
-    const closed = E.items.filter(x => x.status !== "works");
-    const statusLabel = st => st === "works" ? "Работает" : "Закрыто";
+    const likely = E.items.filter(x => x.status === "likely");
+    const closed = E.items.filter(x => x.status === "fixed");
+    const statusLabel = st => st === "works" ? "Работает" : st === "likely" ? "Возможно закрыт" : "Закрыто";
+    const statusClass = st => st === "works" ? "green" : st === "likely" ? "gold" : "red";
+    const statusMeta = x => x.status === "works" ? "билд " + esc(x.build || E.build)
+      : x.status === "likely" ? "проверить на " + esc(x.fixedIn || E.build)
+      : "фикс: " + esc(x.fixedIn || "—");
     const card = x => `
       <div class="card">
-        <div class="split"><h3>${esc(x.title)}</h3><span class="badge ${x.status === "works" ? "green" : "red"}">${statusLabel(x.status)}</span></div>
+        <div class="split"><h3>${esc(x.title)}</h3><span class="badge ${statusClass(x.status)}">${statusLabel(x.status)}</span></div>
         <div class="pill-row" style="margin:8px 0">
           <span class="badge purple">${esc(x.kind)}</span>
           <span class="badge dim">с ${esc(x.since)}</span>
-          <span class="badge dim">${x.status === "works" ? "билд " + esc(x.build || E.build) : "фикс: " + esc(x.fixedIn || "—")}</span>
+          <span class="badge dim">${statusMeta(x)}</span>
         </div>
         <p class="muted" style="margin:8px 0">${esc(x.summary)}</p>
         <div class="small" style="margin-top:6px"><b>Что даёт:</b> ${esc(x.effect)}</div>
@@ -1289,9 +1294,10 @@
       <p class="muted">Список собран по публичным репортам Valve и файлам сборки. Проверено на build <b>${esc(E.build)}</b>, ${esc(E.updated)}. Это не пошаговые инструкции: часть механик описана по данным игры и может быть закрыта хотфиксом в любой момент.</p>
       ${sectionHead("Работают сейчас", active.length + " шт.")}
       ${active.length ? `<div class="grid g2">${active.map(card).join("")}</div>` : '<div class="empty">Открытых абузов нет.</div>'}
+      ${likely.length ? sectionHead("Не подтверждено", likely.length + " шт.") + `<div class="grid g2">${likely.map(card).join("")}</div>` : ""}
       ${sectionHead("Уже закрыто", closed.length + " шт.")}
       <div class="grid g2">${closed.map(card).join("")}</div>
-      <div class="note red" style="margin-top:14px"><b>Осторожно.</b> Абузы из первого блока — баги, а не механики. Даже если фикса ещё нет, за них возможны откат прогресса и санкции; побочный эффект вроде AFK-кика прилетает всей пати.</div>
+      <div class="note red" style="margin-top:14px"><b>Осторожно.</b> Абузы из первого блока — баги, а не механики. Даже если фикса ещё нет, за них возможны откат прогресса и санкции; побочный эффект вроде AFK-кика прилетает всей пати. Блок «Не подтверждено» — механики, которые могли закрыть хотфиксом, но официального подтверждения нет: проверяй в игре.</div>
     `;
   }
 
