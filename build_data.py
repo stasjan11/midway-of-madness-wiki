@@ -5,7 +5,7 @@ import vdf, keyvalues3
 ROOT = os.path.dirname(os.path.abspath(__file__))
 RAW = os.environ.get("MIDWAY_RAW") or os.path.join(ROOT, "raw")
 OUT = os.path.join(ROOT, "data.json")
-BUILD = "7031"
+BUILD = "7034"
 PATCH = "7.42b"
 ICONS = json.load(open(os.path.join(ROOT, "icons.json"), encoding="utf-8"))
 
@@ -983,10 +983,33 @@ for nid, n in bless["m_mapBlessings"].items():
 def bless_type_name(t):
     return tr("DOTA_LabyrinthBlessing_%s_Name:f" % t, t.replace("_", " ").title())
 
+def clean_icu_plural(s, value):
+    if not isinstance(s, str) or ", plural," not in s:
+        return s
+    def pick(m):
+        opts = {}
+        for om in re.finditer(r'(=\d+|\w+)\s*\{([^{}]*)\}', m.group(1)):
+            opts[om.group(1)] = om.group(2)
+        try:
+            n = int(value)
+        except Exception:
+            n = 1
+        if "=%d" % n in opts:
+            return opts["=%d" % n]
+        if n == 1 and "one" in opts:
+            return opts["one"]
+        mod10, mod100 = n % 10, n % 100
+        if "few" in opts and 2 <= mod10 <= 4 and not 12 <= mod100 <= 14:
+            return opts["few"]
+        if "many" in opts and (mod10 == 0 or mod10 >= 5 or 11 <= mod100 <= 14):
+            return opts["many"]
+        return opts.get("other", next(iter(opts.values()), ""))
+    return re.sub(r'\{[A-Za-z0-9_]+,\s*plural,\s*((?:[^{}]*\{[^{}]*\})+)\}', pick, s)
+
 def bless_type_desc(t, value):
     s = tr("DOTA_LabyrinthBlessing_%s_Desc:f" % t, "")
     s = s.replace("{s:instance_amount}", fmt_num(value)).replace("{d:instance_amount}", fmt_num(value))
-    return s
+    return clean_icu_plural(s, value)
 
 for nid, n in bless["m_mapBlessings"].items():
     color = tuple(n.get("color", []))
