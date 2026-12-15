@@ -1275,7 +1275,7 @@
     const statusLabel = st => st === "works" ? "Работает" : st === "likely" ? "Возможно закрыт" : "Закрыто";
     const statusClass = st => st === "works" ? "green" : st === "likely" ? "gold" : "red";
     const statusMeta = x => x.status === "works" ? "билд " + esc(x.build || E.build)
-      : x.status === "likely" ? "проверить на " + esc(x.fixedIn || E.build)
+      : x.status === "likely" ? "не подтверждено · билд " + esc(x.build || E.build)
       : "фикс: " + esc(x.fixedIn || "—");
     const card = x => `
       <div class="card">
