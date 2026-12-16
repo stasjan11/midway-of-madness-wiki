@@ -567,11 +567,14 @@ for sid, node in relics.items():
         desc = "Характеристики: " + stats_text(flat)
     behavior = str(node.get("AbilityBehavior", "") or "")
     ru = TRANS_RU.get(sid, {})
+    _ru_desc = ru.get("desc") or ""
+    if _cd and _ru_desc:
+        _ru_desc = _ru_desc.replace("%AbilityCooldown%s", fmt_num(_cd) + "с").replace("%AbilityCooldown%", fmt_num(_cd))
     SOUVENIRS.append({
         "id": sid,
         "name": item_name(sid),
         "nameRu": ru.get("name") or "",
-        "descRu": ru.get("desc") or "",
+        "descRu": _ru_desc,
         "icon": icon_path(sid),
         "cooldown": str(node.get("AbilityCooldown", "") or ""),
         "manaCost": str(node.get("AbilityManaCost", "") or ""),
