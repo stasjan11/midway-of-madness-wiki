@@ -5,7 +5,7 @@ import vdf, keyvalues3
 ROOT = os.path.dirname(os.path.abspath(__file__))
 RAW = os.environ.get("MIDWAY_RAW") or os.path.join(ROOT, "raw")
 OUT = os.path.join(ROOT, "data.json")
-BUILD = "7034"
+BUILD = "7035"
 PATCH = "7.42b"
 ICONS = json.load(open(os.path.join(ROOT, "icons.json"), encoding="utf-8"))
 
@@ -98,6 +98,8 @@ def render(text, values):
         "move_speed": ["bonus_movement_speed", "bonus_move_speed", "move_speed"],
         "attack_range": ["bonus_attack_range", "attack_range_bonus", "attack_range"],
         "cast_range": ["bonus_ability_cast_range", "bonus_cast_range", "cast_range"],
+        "AbilityCooldown": ["cooldown", "AbilityCooldown"],
+        "cooldown": ["cooldown", "AbilityCooldown"],
     }
     def repl(m):
         key = m.group(1)
@@ -556,6 +558,11 @@ for sid, node in relics.items():
     tier = "main+flex" if main and flex else ("main" if main else ("flex" if flex else "unused"))
     flat = flatten_values(vals)
     desc = render(item_desc(sid), vals)
+    _cd = str(node.get("AbilityCooldown", "") or "")
+    if _cd:
+        desc = desc.replace("%AbilityCooldown%s", fmt_num(_cd) + "s").replace("%AbilityCooldown%", fmt_num(_cd))
+    if "%AbilityCooldown%" in desc or "%AbilityCooldown%s" in desc:
+        desc = desc.replace("Cooldown: %AbilityCooldown%s", "").replace("cooldown: %AbilityCooldown%s", "")
     if not desc.strip():
         desc = "Характеристики: " + stats_text(flat)
     behavior = str(node.get("AbilityBehavior", "") or "")
