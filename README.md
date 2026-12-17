@@ -98,4 +98,4 @@ python make_datajs.py
 - `dota_addons/dark_carnival/resource/addon_english.txt`
 - локализация `dark_carnival_game_mode_*.txt`, `abilities_*.txt`, `dota_*.txt`
 
-Данные извлечены из build **7035** (патч **7.42b**, 16 декабря 2026). Названия и изображения принадлежат Valve.
+Данные извлечены из build **7037** (патч **7.42b**, 17 декабря 2026). Названия и изображения принадлежат Valve.
