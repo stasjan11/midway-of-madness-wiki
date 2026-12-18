@@ -10,3 +10,4 @@ raw*_manifest.json
 __pycache__/
 *.pyc
 souv_dump.txt
+raw7042/
