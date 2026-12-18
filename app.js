@@ -695,7 +695,7 @@
         const hc = m.hiddenRoundChancePct || 25; const hmin = m.hiddenRoundMinAscension || 5;
         return `<div class="grid g2" style="align-items:start">
         <div class="card"><h3>Как попасть</h3><ol class="muted" style="padding-left:18px;margin:0">
-          <li>Начните забег на <b>Insanity</b>: скрытый раунд генерируется с шансом <b>${esc(hc)}%</b> (с Ascension ${esc(hmin)}+).</li>
+          <li>Начните забег на <b>Insanity</b> (6-я сложность; в файлах — Ascension ${esc(hmin)}): скрытый раунд генерируется с шансом <b>${esc(hc)}%</b>.</li>
           <li>После первой комнаты <b>Rubick</b> появится, только если забегу выпал скрытый раунд. Если он есть — Rubick приходит гарантированно (шанс спавна <b>${esc(rub.spawnChancePct)}%</b>). Если скрытого раунда нет — маршрута в этом забеге нет.</li>
           <li>Сохраните <b>Aghanim's Scepter</b> и дойдите до Кольяччи. Через ${esc(rub.returnDelay)} комнат Rubick появится снова.</li>
           <li>Отдайте ему Scepter, встаньте вчетвером на четыре кнопки и войдите в портал.</li>
