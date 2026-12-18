@@ -1,4 +1,4 @@
-﻿/* The Midway of Madness — local wiki */
+/* The Midway of Madness — local wiki */
 (function () {
   "use strict";
   const D = window.DATA;
@@ -721,6 +721,7 @@
       <div class="note green" style="margin-top:10px"><b>Патч 7013:</b> Valve добавил множитель <span class="mono">m_flCarnivalTicketsBonusPctPerAscensionLevel = 10%</span>. Он применяется к награде за Кольяччи (обе формы), но не к звёздам и не к +100 за первый клир. До этого награда была одинаковой на всех сложностях.</div>
       <div class="note" style="margin-top:10px"><b>Патч 7.42b (10 декабря):</b> открыты Harlequin, Puppet King и Insanity; добавлены Bex &amp; Bogg и Dawnbreaker; реролл теперь стоит <b>75 + 75 за каждого побеждённого босса</b> плюс прежний рост; Shifty возвращает предмет через <b>2</b> комнаты, а не 3; Splashy теряет меньше атрибутов (5/20 вместо 10/30); добавлены секретный Аганим и 4 новые готовые реликвии.</div>
       <div class="note" style="margin-top:10px"><b>Хотфиксы 7026–7031 (11–14 декабря):</b> из LTO сувениры урезаны 15 → <b>13</b>, а Augment Cleanser поднят 3 → <b>5</b>; Prince's Knife получил полноценный Mage Slayer, Rod of Atos и Gleipnir — урон по цели; Aghanim's Scepter у Урсы снова суммируется с CDR, а не фиксирует 30 с; Deadeye Flintlocks усилен с 25% до <b>50%</b>; закрыты абузы Devil's Will, свап Инвокера и выход за арену.</div>
+      <div class="note" style="margin-top:10px"><b>7038–7041 (18 декабря):</b> Rubick на Insanity теперь появляется с шансом <b>100%</b> в первой комнате; добавлен скрытый бонусный раунд (Insanity 5+, шанс 25%); за свиток дают <b>2</b> Augment Cleanser; Squirrel Scope переработан (−50% маны Sharpshooter, +2% Spell Amp за капитана до 5 капитанов); у врагов урезан рост HP за уровень; массовые бафы аугментов, реликвий и сувениров (Dirty Claws, Heavy Dice, Phoenix Ash, Planeshifting Gauntlets, Sawed-off Barrel, Strygwyr's Tooth, Sugarsnaps, Trick Hatchets и др.).</div>
       <div class="note" style="margin-top:10px"><b>7035 (16 декабря):</b> Deadeye Flintlocks — внутренний кулдаун 4 → <b>2 с</b> и он теперь показан в описании; Phoenix Ash работает под немотой; каст респавна не блокируется немотой.</div>
       <div class="note" style="margin-top:10px"><b>7033–7034 (15 декабря):</b> Admiral's Cutlass — кд 13 → <b>10</b>; Sawed-off Barrel — кд 10 → <b>8</b>, мана 50 → 40, урон ×2; Aviator's Radio — 30% → <b>60%</b>; Planeshifting Gauntlets — +75 AS/MS и +25% к прокам; Heavy Dice получил вампиризм 50%; Slom Whistle — 75% Strength; Dragon Wings и Sunward Armor — нерф аугментов; сцептер Тролля переписан как −50% кд; у боссов появился True Sight (3500); Kez Echo Slash Strikes отключён от дропа.</div>
 
