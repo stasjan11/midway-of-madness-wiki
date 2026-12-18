@@ -1156,6 +1156,14 @@ for o in mode.get("m_vecOptionalObjectives", []):
         "chanceIfEligible": round(100.0 / 3.0, 1),
     })
 
+_rubick_cfg = next((x for x in (mode.get("m_vecScheduledAirlockEventNPCs", []) or []) if "rubick" in str(x.get("m_sEventNPCName", ""))), {})
+RUBICK_CFG = {
+    "spawnChancePct": float(_rubick_cfg.get("m_flSpawnChance", 25) or 0),
+    "minAscensionLevel": int(_rubick_cfg.get("m_nMinAscensionLevel", 5) or 0),
+    "returnDelay": int(_rubick_cfg.get("m_nReturnVisitRoundDelay", 12) or 0),
+    "requiresHiddenRound": bool(_rubick_cfg.get("m_bRequiresHiddenRound", False)),
+}
+
 MODE_INFO = {
     "title": "The Midway of Madness",
     "titleRu": tr("DOTA_Dark_Carnival_Tabs_PVE"),
@@ -1212,6 +1220,9 @@ MODE_INFO = {
     "optionalObjectiveSpawnDelay": float(mode.get("m_flOptionalObjectiveSpawnDelay", 0) or 0),
     "rounds": rounds,
     "difficulties": DIFFICULTIES,
+    "hiddenRoundMinAscension": int(mode.get("m_nHiddenRoundMinAscension", 0) or 0),
+    "hiddenRoundChancePct": float(mode.get("m_flHiddenRoundChance", 0) or 0),
+    "rubick": RUBICK_CFG,
 }
 
 # ---------------------------------------------------------------- npcs / mechanics
@@ -1231,9 +1242,9 @@ NPCS = [
     {"name": "Копирка (Ditto)", "role": "Копирование примочек",
      "text": "Создаёт копию случайной примочки в выбранном предмете."},
     {"name": "Рубик (Rubick)", "role": "Секретный маршрут / обмен",
-     "text": "На «Безумии» может появиться после первой комнаты с шансом 25%, если на карте есть скрытая комната. Через 12 комнат возвращается перед Кольяччи: отдайте ему Aghanim's Scepter и встаньте на четыре кнопки всей командой, чтобы открыть портал к Аганиму. Также обменивает способности на аугменты и предметы."},
+     "text": "На «Безумии» (Ascension %d+) может появиться после первой комнаты — но только если забегу выпал скрытый раунд (шанс %s%%). Если скрытый раунд есть, Rubick приходит гарантированно (шанс спавна %s%%). Через %d комнат возвращается перед Кольяччи: отдайте ему Aghanim's Scepter и встаньте на четыре кнопки всей командой, чтобы открыть портал к Аганиму. Также обменивает способности на аугменты и предметы." % (RUBICK_CFG["minAscensionLevel"], fmt_num(MODE_INFO["hiddenRoundChancePct"]), fmt_num(RUBICK_CFG["spawnChancePct"]), RUBICK_CFG["returnDelay"])},
     {"name": "Торговец свитками (Scroll Dealer)", "role": "Расходники",
-     "text": "Продаёт временные Aghanim's Scepter / Shard и инструмент Augment Cleanser, снимающий Eldritch-проклятие с примочки."},
+     "text": "Продаёт временные Aghanim's Scepter / Shard и два инструмента Augment Cleanser, снимающих Eldritch-проклятие с примочки."},
 ]
 
 # ---------------------------------------------------------------- write

@@ -691,14 +691,16 @@
       </tbody></table></div>
 
       ${sectionHead("Секретный босс: The Apex Mage", "Только сложность «Безумие»")}
-      <div class="grid g2" style="align-items:start">
+      ${(() => { const rub = m.rubick || { spawnChancePct: 100, minAscensionLevel: 5, returnDelay: 12 };
+        const hc = m.hiddenRoundChancePct || 25; const hmin = m.hiddenRoundMinAscension || 5;
+        return `<div class="grid g2" style="align-items:start">
         <div class="card"><h3>Как попасть</h3><ol class="muted" style="padding-left:18px;margin:0">
-          <li>Начните забег на <b>Insanity</b> и получите карту со скрытой комнатой.</li>
-          <li>После первой комнаты с шансом <b>25%</b> появится Rubick. Если его нет — маршрута в этом забеге нет.</li>
-          <li>Сохраните <b>Aghanim's Scepter</b> и дойдите до Кольяччи. Через 12 комнат Rubick появится снова.</li>
+          <li>Начните забег на <b>Insanity</b>: скрытый раунд генерируется с шансом <b>${esc(hc)}%</b> (с Ascension ${esc(hmin)}+).</li>
+          <li>После первой комнаты <b>Rubick</b> появится, только если забегу выпал скрытый раунд. Если он есть — Rubick приходит гарантированно (шанс спавна <b>${esc(rub.spawnChancePct)}%</b>). Если скрытого раунда нет — маршрута в этом забеге нет.</li>
+          <li>Сохраните <b>Aghanim's Scepter</b> и дойдите до Кольяччи. Через ${esc(rub.returnDelay)} комнат Rubick появится снова.</li>
           <li>Отдайте ему Scepter, встаньте вчетвером на четыре кнопки и войдите в портал.</li>
           <li>Пройдите по мостам к воротам: через 10 секунд начнётся бой.</li>
-        </ol></div>
+        </ol></div>`; })()}
         <div class="card"><h3>Бой</h3><p class="muted">Около <b>150 000 HP</b>, <b>65 брони</b> и <b>35% сопротивления магии</b>. Пассивка даёт 20–75% сопротивления контролям в зависимости от уровня.</p><div class="pill-row"><span class="badge gold">Crystal Attack</span><span class="badge gold">Staff Beams</span><span class="badge gold">Summon Portals</span><span class="badge gold">Shard Attack</span><span class="badge gold">Spear</span><span class="badge">Blink</span><span class="badge">Spell Swap</span></div><p class="muted" style="margin-top:10px">Главное — не стоять кучей: Crystal Attack бьёт по области и режет броню/лечение, Staff Beams оставляют опасные следы, Summon Portals грозит массовым станом. Двигайтесь и разбегайтесь перед залпами.</p></div>
       </div>
       <div class="note purple" style="margin-top:12px"><b>Награды:</b> два секретных достижения — «Reach The Apex Mage» и «Defeat The Apex Mage». Каждое даёт фразу для чат-колеса; за победу также начисляются Cogs. Цифры босса — из клиента и датамайна, на высоких уровнях сложности они могут масштабироваться.</div>
@@ -721,7 +723,7 @@
       <div class="note green" style="margin-top:10px"><b>Патч 7013:</b> Valve добавил множитель <span class="mono">m_flCarnivalTicketsBonusPctPerAscensionLevel = 10%</span>. Он применяется к награде за Кольяччи (обе формы), но не к звёздам и не к +100 за первый клир. До этого награда была одинаковой на всех сложностях.</div>
       <div class="note" style="margin-top:10px"><b>Патч 7.42b (10 декабря):</b> открыты Harlequin, Puppet King и Insanity; добавлены Bex &amp; Bogg и Dawnbreaker; реролл теперь стоит <b>75 + 75 за каждого побеждённого босса</b> плюс прежний рост; Shifty возвращает предмет через <b>2</b> комнаты, а не 3; Splashy теряет меньше атрибутов (5/20 вместо 10/30); добавлены секретный Аганим и 4 новые готовые реликвии.</div>
       <div class="note" style="margin-top:10px"><b>Хотфиксы 7026–7031 (11–14 декабря):</b> из LTO сувениры урезаны 15 → <b>13</b>, а Augment Cleanser поднят 3 → <b>5</b>; Prince's Knife получил полноценный Mage Slayer, Rod of Atos и Gleipnir — урон по цели; Aghanim's Scepter у Урсы снова суммируется с CDR, а не фиксирует 30 с; Deadeye Flintlocks усилен с 25% до <b>50%</b>; закрыты абузы Devil's Will, свап Инвокера и выход за арену.</div>
-      <div class="note" style="margin-top:10px"><b>7038–7041 (18 декабря):</b> Rubick на Insanity теперь появляется с шансом <b>100%</b> в первой комнате; добавлен скрытый бонусный раунд (Insanity 5+, шанс 25%); за свиток дают <b>2</b> Augment Cleanser; Squirrel Scope переработан (−50% маны Sharpshooter, +2% Spell Amp за капитана до 5 капитанов); у врагов урезан рост HP за уровень; массовые бафы аугментов, реликвий и сувениров (Dirty Claws, Heavy Dice, Phoenix Ash, Planeshifting Gauntlets, Sawed-off Barrel, Strygwyr's Tooth, Sugarsnaps, Trick Hatchets и др.).</div>
+      <div class="note" style="margin-top:10px"><b>7038–7041 (18 декабря):</b> секретный маршрут вынесен в отдельные поля: скрытый раунд генерируется на Insanity (<span class="mono">m_nHiddenRoundMinAscension = 5</span>) с шансом <b>25%</b> (<span class="mono">m_flHiddenRoundChance</span>), а Rubick спавнится со <b>100%</b>, если раунд выпал (раньше 25% были шансом самого Rubick); за свиток дают <b>2</b> Augment Cleanser; Squirrel Scope переработан (−50% маны Sharpshooter, +2% Spell Amp за капитана до 5 капитанов); у врагов урезан рост HP за уровень; массовые бафы аугментов, реликвий и сувениров (Dirty Claws, Heavy Dice, Phoenix Ash, Planeshifting Gauntlets, Sawed-off Barrel, Strygwyr's Tooth, Sugarsnaps, Trick Hatchets и др.).</div>
       <div class="note" style="margin-top:10px"><b>7035 (16 декабря):</b> Deadeye Flintlocks — внутренний кулдаун 4 → <b>2 с</b> и он теперь показан в описании; Phoenix Ash работает под немотой; каст респавна не блокируется немотой.</div>
       <div class="note" style="margin-top:10px"><b>7033–7034 (15 декабря):</b> Admiral's Cutlass — кд 13 → <b>10</b>; Sawed-off Barrel — кд 10 → <b>8</b>, мана 50 → 40, урон ×2; Aviator's Radio — 30% → <b>60%</b>; Planeshifting Gauntlets — +75 AS/MS и +25% к прокам; Heavy Dice получил вампиризм 50%; Slom Whistle — 75% Strength; Dragon Wings и Sunward Armor — нерф аугментов; сцептер Тролля переписан как −50% кд; у боссов появился True Sight (3500); Kez Echo Slash Strikes отключён от дропа.</div>
 
@@ -1333,7 +1335,7 @@
         <tr><td class="mono">resource/localization/dark_carnival_game_mode_*.txt</td><td>русские и английские тексты</td></tr>
       </tbody></table></div>
       ${sectionHead("Ограничения", "Что стоит знать")}
-      <div class="note red"><b>Секрет Аганима.</b> Арена появляется только на Insanity и только если после первой комнаты выпал Rubick (25%). Точные цифры босса могут масштабироваться сложностью; в вики указаны базовые значения из клиента и датамайна.</div>
+      <div class="note red"><b>Секрет Аганима.</b> Арена появляется только на Insanity и только если забегу выпал скрытый раунд (Insanity 5+, шанс 25%). Если скрытый раунд выпал, Rubick после первой комнаты приходит гарантированно (100%), а не с шансом 25%. Точные цифры босса могут масштабироваться сложностью; в вики указаны базовые значения из клиента и датамайна.</div>
       <div class="note"><b>Переводы.</b> Русская локализация неполная: если строки нет, используется английская. Названия предметов и способностей оставлены как в игре.</div>
       <div class="note purple"><b>Иконки.</b> Иконки извлечены из локального VPK и сконвертированы в PNG. Khanda использует иконку <span class="mono">angels_demise</span> из своего <span class="mono">AbilityTextureName</span>.</div>
       <div class="note"><b>Luck.</b> Точная формула атрибута <span class="mono">EDarkCarnivalGameModeAttribute_Luck</span> в клиентских файлах не раскрыта. Известны только значения узлов (+36 Luck суммарно) и отдельные механики: удвоение шанса легендарной примочки и дополнительный предмет с аугментом.</div>
